@@ -1,54 +1,144 @@
 # OmniSort AI
 
-An AI-powered file organizer that watches multiple folders simultaneously and sorts every file into the right place — automatically. Define custom folders for your own categories (Bank, Tax, Work, ML Notes). Built privacy-first: sensitive files are detected locally and **never sent to an external API**.
+OmniSort is a local-first file organization application that watches configured folders, extracts available file content, applies a sequence of routing rules and classifiers, moves files into category folders, and records processing metadata in SQLite.
 
----
+The classification pipeline prioritizes local rules and a local zero-shot model before optionally using an external LLM for ambiguous documents. It also includes duplicate detection, OCR, semantic search, a FastAPI service, WebSocket events, and an Electron dashboard.
 
-## Privacy-first design
+> **File-safety notice:** OmniSort moves files on disk. Test it with copies in a temporary folder before pointing it at important directories. Keep backups of files that cannot be replaced.
 
-> Medical records, tax documents, and contracts may contain SSNs, email addresses, or phone numbers. OmniSort detects PII **before** any model or API call — including in the filename itself. If a file is sensitive, it is classified entirely on-device and the content never leaves your machine.
+## Motivation
 
+Downloads and document folders accumulate files with unclear names such as `scan_0042.pdf` or `final_v3.docx`. Manually opening, identifying, and moving each file takes time, while sending every document to an external model can expose private content and create unnecessary API usage.
+
+I built OmniSort to explore a staged approach:
+
+- Use file metadata and deterministic rules when possible.
+- Extract text locally from supported documents and images.
+- Check configured PII patterns before external classification.
+- Use a local zero-shot classifier for ambiguous documents.
+- Call an external LLM only when enabled and earlier stages remain uncertain.
+- Track processed files, duplicates, and embeddings locally.
+
+## Current Scope
+
+- Watches multiple local folders using `watchdog`.
+- Processes files with a bounded thread pool.
+- Routes common media types using extensions and lightweight heuristics.
+- Extracts text from PDF, DOCX, and text-based files.
+- Uses OCR for images and scanned PDF pages.
+- Applies user-defined keyword rules.
+- Supports local zero-shot document classification.
+- Supports optional OpenAI-based fallback classification.
+- Detects duplicate content using SHA-256 hashes.
+- Stores metadata and document embeddings in SQLite.
+- Provides a local API and Electron dashboard.
+
+## Processing Pipeline
+
+```mermaid
+flowchart TD
+    A[Filesystem event] --> B[Wait for file-size stability]
+    B --> C[Extract supported content]
+    C --> D[Check configured PII patterns]
+    D -->|Pattern matched| E[Sensitive folder]
+    D -->|No match| F[Custom rules]
+    F -->|Matched| G[Configured folder]
+    F -->|No match| H[Keyword classifier]
+    H -->|Uncertain| I[Local zero-shot classifier]
+    I -->|Uncertain and enabled| J[External LLM fallback]
+    H --> K[Duplicate check and file move]
+    I --> K
+    J --> K
+    G --> K
+    K --> L[SQLite metadata and embedding]
+    L --> M[API and WebSocket event]
 ```
-Check filename for PII
-       │
-       ▼
-Extract text (OCR / PDF parser / plain read)
-       │
-       ▼
-Check content for PII  (on-device regex)
-       │
-       ├── PII found ──► Sensitive/   ← DistilBERT and LLM never called
-       │
-       └── No PII ──► custom rules ──► keyword NLP ──► DistilBERT ──► LLM (last resort)
+
+The exact processing order is defined by the implementation. A detected PII pattern routes the file to `Sensitive/` and skips the later classification stages.
+
+## Classification Stages
+
+### 1. File-Type Routing
+
+Images, videos, audio files, archives, and unsupported files can be routed using their extensions and basic metadata.
+
+Screenshot detection also considers filename patterns and common display resolutions. This is a heuristic and may confuse resized screenshots with photographs or photographs with screenshot-like filenames.
+
+### 2. Text Extraction
+
+Supported documents are processed locally:
+
+- PDF text is extracted with PyPDF2.
+- Scanned PDF pages can be rendered with PyMuPDF and processed with Tesseract.
+- DOCX text is extracted with `python-docx`.
+- TXT, CSV, and Markdown files are read as text.
+- Images can be processed with Tesseract OCR.
+
+OCR quality depends on image resolution, layout, language, font, and scan quality.
+
+### 3. Pattern-Based Sensitive-Data Check
+
+The filename and extracted text are checked locally for configured patterns such as:
+
+- Email addresses
+- US-style phone numbers
+- US Social Security number formats
+
+When a pattern matches, the file is routed to `Sensitive/` and the later DistilBERT and external LLM classification stages are skipped.
+
+This is a risk-reduction mechanism, not a complete privacy guarantee. Regex rules can produce both false positives and false negatives, OCR may miss text, and many forms of sensitive information are not covered by the current patterns.
+
+### 4. Custom Rules
+
+Users can define keyword-to-folder mappings in `configs/settings.yaml`:
+
+```yaml
+custom_rules:
+  - folder: Bank
+    keywords:
+      - bank statement
+      - account number
+      - transaction history
+
+  - folder: Tax
+    keywords:
+      - income tax
+      - assessment year
+      - tax form
+
+  - folder: ML Notes
+    keywords:
+      - neural network
+      - gradient descent
+      - backpropagation
 ```
 
-This is a hard guarantee, not a configuration option. The PII gate runs synchronously before any model inference or network call is attempted.
+Rules are matched against the filename and available extracted text. The first matching rule determines the configured destination folder.
 
----
+### 5. Keyword Classification
 
-## What it does
+Built-in keywords route common document types such as invoices, resumes, and legal documents. This stage is deterministic and inexpensive, but it depends on explicit vocabulary.
 
-Drop a file into any watched folder (`~/Downloads`, `~/Desktop`, `~/Documents`, or any custom path). Within seconds OmniSort:
+### 6. Local Zero-Shot Classification
 
-1. Waits until the file is fully written (not still downloading)
-2. **Checks the filename for PII** — catches `john_SSN_123456789.pdf` before it's even opened
-3. Extracts text — OCR for images, PyPDF2 for PDFs, **OCR fallback for scanned PDFs** with no text layer
-4. **Checks content for PII** — emails, phone numbers, SSNs detected on-device via regex
-5. **Runs custom rules** — your own keyword-to-folder mappings, free, no model call
-6. **Keyword NLP** — instantly matches Invoices, Resumes, Legal
-7. **DistilBERT zero-shot** — catches Medical, Financial, Academic locally, no API cost
-8. **GPT-4o-mini fallback** — only called when all local stages are uncertain
-9. Checks for duplicates — SHA-256 hash with per-hash lock preventing concurrent misses
-10. Moves the file — DB write only happens after the move succeeds
-11. Generates a 384-dim embedding and stores it for semantic search
-12. Logs to SQLite and pushes a live WebSocket event to the dashboard
+When keyword classification remains uncertain, the project can use `typeform/distilbert-base-uncased-mnli` through the Hugging Face zero-shot-classification pipeline.
 
----
+The model evaluates candidate labels such as medical, financial, and academic documents. It runs locally after its weights are downloaded.
 
-## Output folder structure
+The confidence value is a model score, not a calibrated probability that the category is correct.
 
-```
-~/Downloads/OmniSort/
+### 7. Optional LLM Fallback
+
+If local stages remain uncertain and `OPENAI_API_KEY` is configured, the application can send a limited text excerpt to the configured OpenAI model for classification.
+
+The external request may contain document content. Only use this feature for files you are authorized to send to the provider, and review the provider’s current data-handling terms. Leave the API key unset to disable this fallback.
+
+## Routing Categories
+
+The default output can include:
+
+```text
+OmniSort/
 ├── Photos/
 ├── Screenshots/
 ├── Documents/
@@ -61,490 +151,163 @@ Drop a file into any watched folder (`~/Downloads`, `~/Desktop`, `~/Documents`, 
 ├── Videos/
 ├── Audio/
 ├── Archives/
-├── Sensitive/        ← PII in filename OR content — classified on-device only
-├── Duplicates/       ← same SHA-256 as a previously seen file
-├── Other/
-│
-│   ── custom folders (created automatically from your rules) ──
-├── Bank/             ← matches "bank statement", "HDFC", "transaction history"
-├── Tax/              ← matches "form 16", "income tax", "assessment year"
-├── Work/             ← matches "standup", "sprint", "quarterly review"
-└── Health/           ← matches "prescription", "blood report", "diagnosis"
+├── Sensitive/
+├── Duplicates/
+└── Other/
 ```
 
-Routing priority: **Sensitive > Duplicate > Custom Rule > Keyword NLP > DistilBERT > LLM**
+Custom rules can create additional folders.
 
----
+## Duplicate Detection
 
-## Custom rules
+OmniSort calculates a SHA-256 digest for each processed file. A per-hash lock serializes duplicate checks within one running process so that two identical files handled concurrently do not both pass the initial lookup.
 
-Define your own folder → keyword mappings in `configs/settings.yaml`. No code change needed — edit the file and restart.
+Filesystem moves and SQLite writes cannot be committed as one cross-system transaction. If the move succeeds but the database write fails, the file may be correctly moved without a corresponding database record. The error is logged, but automatic reconciliation is not currently documented.
 
-```yaml
-custom_rules:
-  - folder: Bank
-    keywords: ["bank statement", "account number", "transaction history", "HDFC", "ICICI", "SBI"]
+Hash equality indicates identical bytes. It does not detect visually or semantically similar files with different encodings or metadata.
 
-  - folder: Tax
-    keywords: ["form 16", "itr", "income tax", "pan card", "assessment year", "tds certificate"]
+## Semantic Search
 
-  - folder: ML Notes
-    keywords: ["neural network", "gradient descent", "backpropagation", "loss function", "epoch"]
+For processed documents with extractable text, `fastembed` generates a 384-dimensional embedding using `BAAI/bge-small-en-v1.5`. The embedding is stored in SQLite and used for cosine-similarity search.
 
-  - folder: Client XYZ
-    keywords: ["XYZ Corp", "project apollo", "statement of work"]
+Example:
+
+```bash
+curl "http://127.0.0.1:8000/api/search?q=quarterly+revenue+report&limit=5"
 ```
 
-Rules match against **both the filename and the extracted text**. The first matching rule wins. Folders are created automatically if they don't exist.
+The endpoint ranks indexed documents by embedding similarity. Similarity does not guarantee that a returned document is relevant, and the current repository does not report a labeled retrieval evaluation.
 
-**Priority over built-in categories** — if a rule matches, DistilBERT and the LLM are skipped entirely. Custom rules cost nothing.
+## Technology
 
-**PII always wins** — a bank statement containing an SSN goes to `Sensitive/`, not `Bank/`.
+| Area | Technology |
+| --- | --- |
+| File events | `watchdog` |
+| Concurrency | `ThreadPoolExecutor` |
+| Image handling | Pillow |
+| OCR | Tesseract and `pytesseract` |
+| PDF processing | PyPDF2 and PyMuPDF |
+| DOCX processing | `python-docx` |
+| Local classification | Hugging Face Transformers and DistilBERT NLI |
+| Optional external classification | OpenAI API |
+| Embeddings | `fastembed` and `BAAI/bge-small-en-v1.5` |
+| Storage | SQLite |
+| API | FastAPI and Uvicorn |
+| Live events | WebSockets |
+| Desktop interface | Electron |
+| Containerization | Docker and Docker Compose |
 
----
+## Project Structure
 
-## Architecture
-
-```
-~/Downloads  ──┐
-~/Desktop    ──┼── watchdog FSEvents (one observer per folder)
-~/Documents  ──┘
-      │
-      ▼
-ThreadPoolExecutor (max 4 workers) ── caps concurrency, prevents thread explosion
-      │
-      ▼
-FileWatcher._process_file()
-      │
-      ├── _wait_for_file_ready()          size must stabilise before processing starts
-      │
-      ├── SensitiveDetector (filename)    PII check on filename BEFORE file is opened
-      │
-      ├── ImageClassifier                 PIL resolution + filename patterns → Photos / Screenshots
-      │   └── OCRExtractor                pytesseract → text from images
-      │
-      ├── PDFProcessor                    PyPDF2 → text + metadata
-      │   └── empty text? ──────────────► OCRExtractor.extract_text_from_pdf_page()
-      │                                   PyMuPDF renders page → pytesseract (scanned PDFs)
-      ├── DocxProcessor                   python-docx → text
-      ├── TextProcessor                   plain read → text
-      │
-      ├── SensitiveDetector (content)     runs before any model or network call
-      │   └── PII found? ────────────────────────────────────────────────────► Sensitive/
-      │   └── No PII ──► continue
-      │
-      ├── RulesEngine                     user-defined keyword → folder mappings
-      │   └── rule matched? ─────────────────────────────────────────────────► Custom folder/
-      │   └── no match ──► continue
-      │
-      ├── classify_document()             Stage 3: keyword NLP → Invoices / Resumes / Legal
-      │   └── still "Documents"?
-      │       │
-      │       ├── MLClassifier            Stage 3.5: DistilBERT zero-shot (local, no API)
-      │       │   └── confident result? ────────────────────────────────────► category/
-      │       │   └── uncertain ──► continue
-      │       │
-      │       └── LLMClassifier           Stage 4: GPT-4o-mini (last resort only)
-      │                                   → Medical / Financial / Academic / Other
-      │
-      ├── embed_text()                    fastembed 384-dim vector stored in SQLite
-      │
-      ├── DuplicateDetector               SHA-256 + per-hash lock (atomic check + move + DB write)
-      ├── PolicyEngine                    sets is_sensitive / is_duplicate flags
-      │
-      ├── FileOrganizer                   shutil.move → OmniSort/<category>/
-      ├── db.insert_file()                DB write AFTER confirmed move — isolated try/except
-      │
-      ├── Metrics                         files/min, OCR failures, LLM calls, latency
-      │
-      └── event_queue  ───────────────────► FastAPI WebSocket ──► Electron dashboard
-```
-
----
-
-## Classification logic
-
-### Images
-
-1. Filename contains `screenshot`, `screen_`, `capture`, `snip` → **Screenshots**
-2. Resolution matches a known screen dimension (720p / 1080p / 4K / iPad) → **Screenshots**
-3. Everything else → **Photos**
-
-### Documents (PDF / DOCX / TXT / CSV / MD)
-
-**Stage 0 — Filename PII gate (runs before file is opened)**
-
-Filename scanned for email, phone, SSN. A file named `john_SSN_123456789.pdf` goes to `Sensitive/` immediately — the file is never read.
-
-**Stage 1 — Content PII gate (on-device, before any model call)**
-
-Extracted text scanned for the same patterns. Match → `Sensitive/`, `is_sensitive = 1`, no further model or network calls.
-
-**Stage 1a — Scanned PDF OCR fallback**
-
-If PyPDF2 returns empty text (image-only PDF), PyMuPDF renders the first page at 150 DPI and pytesseract extracts text. Scanned medical reports, tax forms, and contracts are no longer silently dropped into `Documents/`.
-
-**Stage 2 — Custom rules (on-device, zero latency, zero cost)**
-
-User-defined keyword mappings from `settings.yaml` checked against filename + content. First match wins → file goes to the custom folder, all remaining stages skipped.
-
-**Stage 3 — Keyword NLP (on-device, zero latency)**
-
-| Keywords | Category |
-|---|---|
-| `invoice`, `bill`, `receipt`, `total amount`, `due date` | Invoices |
-| `resume`, `curriculum vitae`, `work experience`, `references` | Resumes |
-| `contract`, `agreement`, `terms and conditions`, `whereas` | Legal |
-
-**Stage 3.5 — DistilBERT zero-shot classifier (local ML, no API cost)**
-
-Uses `typeform/distilbert-base-uncased-mnli` (~260 MB, downloads on first use). Scores seven natural-language candidate labels as NLI entailment hypotheses against the document text. Returns a category when confidence exceeds 50%, otherwise falls through to Stage 4.
-
-Catches the categories keyword NLP misses most:
-
-| Category | Why keywords fail | Why DistilBERT works |
-|---|---|---|
-| Medical | "blood report" varies widely | Understands semantic meaning |
-| Financial | Bank statements rarely say "financial" | NLI scores "financial document" as entailment |
-| Academic | No fixed vocabulary | Semantic similarity to "research paper" |
-
-Runs entirely on CPU (~50 ms/doc). Degrades gracefully — returns `None` when torch is unavailable (Python 3.13 dev env), and Stage 4 takes over.
-
-**Stage 4 — LLM fallback (GPT-4o-mini)**
-
-Only reached when Stages 0–3.5 all passed without a confident match. Sends first 2,000 characters. Returns one of:
-
-`Medical` · `Financial` · `Academic` · `Documents` · `Other`
-
----
-
-## Sensitive file detection
-
-PII is checked in two places — filename first, then content.
-
-| Pattern | Example match |
-|---|---|
-| Email | `john.doe@example.com` |
-| Phone | `555-867-5309` |
-| SSN | `123-45-6789` |
-
-Detection runs via `re` — no model, no network, no latency. A match in either the filename or extracted text triggers the PII gate and prevents all downstream model calls.
-
----
-
-## Duplicate detection
-
-Every file is SHA-256 hashed (4 KB streaming chunks). To prevent a race condition where two identical files processed simultaneously both pass the duplicate check before either writes to the database, the entire sequence of **check → move → DB write** runs inside a per-hash `threading.Lock`.
-
-The DB write is isolated in its own `try/except` — if it fails, the already-sorted file is not lost.
-
----
-
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| File watching | `watchdog` (FSEvents on macOS) |
-| Concurrency | `ThreadPoolExecutor` (max 4 workers) |
-| Image classification | `Pillow` — resolution + filename heuristics |
-| OCR | `pytesseract` (Tesseract 5) |
-| PDF parsing | `PyPDF2` |
-| Scanned PDF OCR | `PyMuPDF` — renders pages to images for pytesseract |
-| DOCX parsing | `python-docx` |
-| PII detection | `re` — on-device regex on filename + content, before any model call |
-| Custom rules | Keyword engine — user-defined folder mappings, zero cost |
-| Keyword NLP | Keyword matching — zero-dependency, zero-latency (Stage 3) |
-| ML classifier | `transformers` DistilBERT zero-shot NLI — local, no API cost (Stage 3.5) |
-| LLM classifier | OpenAI `gpt-4o-mini` — last resort only, never called for sensitive files (Stage 4) |
-| Semantic search | `fastembed` (ONNX, BAAI/bge-small-en-v1.5) — 384-dim embeddings, cosine similarity |
-| Duplicate detection | SHA-256 + per-hash threading lock |
-| Observability | In-process metrics singleton — files/min, latency, LLM calls, duplicate rate |
-| Database | SQLite via `sqlite3` |
-| REST + WebSocket API | `FastAPI` + `uvicorn` |
-| Desktop UI | Electron (Node.js) |
-| Docker | `python:3.11-slim` + CPU-only torch, volume mounts for watch/output folders |
-
----
-
-## Project structure
-
-```
+```text
 omnisort-ai/
 ├── backend/
-│   ├── main.py                          entry point — starts watcher + API
+│   ├── main.py
 │   ├── watcher/
-│   │   └── file_watcher.py              core orchestrator (watchdog + thread pool)
+│   │   └── file_watcher.py
 │   ├── classifier/
-│   │   ├── image_classifier.py          PIL classifier + keyword NLP (Stage 3)
-│   │   ├── ml_classifier.py             DistilBERT zero-shot NLI (Stage 3.5)
-│   │   └── llm_classifier.py            GPT-4o-mini fallback (Stage 4, PII-gated)
+│   │   ├── image_classifier.py
+│   │   ├── ml_classifier.py
+│   │   └── llm_classifier.py
 │   ├── rules/
-│   │   └── rules_engine.py              user-defined keyword → folder rules
+│   │   └── rules_engine.py
 │   ├── ocr/
-│   │   └── ocr_extractor.py             pytesseract + PyMuPDF scanned-PDF fallback
+│   │   └── ocr_extractor.py
 │   ├── processor/
-│   │   ├── pdf_process.py               PyPDF2 wrapper
-│   │   ├── doc_process.py               python-docx wrapper
-│   │   └── text_process.py              plain text reader
+│   │   ├── pdf_process.py
+│   │   ├── doc_process.py
+│   │   └── text_process.py
 │   ├── sensitive_detection/
-│   │   └── sensitive.py                 on-device regex PII detector (filename + content)
+│   │   └── sensitive.py
 │   ├── duplicate_detection/
-│   │   └── duplicate_detector.py        SHA-256 + DB lookup
+│   │   └── duplicate_detector.py
 │   ├── policy_engine/
-│   │   └── policy_engine.py             sets routing flags from metadata
+│   │   └── policy_engine.py
 │   ├── organizer/
-│   │   └── file_organizer.py            shutil.move + collision handling
+│   │   └── file_organizer.py
 │   ├── metrics/
-│   │   └── metrics.py                   thread-safe in-process metrics store
+│   │   └── metrics.py
 │   ├── embeddings/
-│   │   └── embedding.py                 fastembed — 384-dim vectors, cosine similarity
+│   │   └── embedding.py
 │   ├── database/
-│   │   └── db.py                        SQLite schema + CRUD (includes embedding column)
+│   │   └── db.py
 │   ├── api/
-│   │   └── api.py                       FastAPI — /health /stats /files /metrics /search /ws
+│   │   └── api.py
 │   └── logger/
-│       └── logger.py                    file + stdout logger
+│       └── logger.py
 ├── electron-app/
-│   ├── main.js                          Electron main — spawns Python backend
-│   ├── app.html                         dashboard UI
-│   └── app.js                           WebSocket client + DOM updates
+│   ├── main.js
+│   ├── app.html
+│   └── app.js
 ├── configs/
-│   └── settings.yaml                    watch_folders, custom_rules, output_folder, ports
+│   └── settings.yaml
 ├── tests/
-│   ├── test_classifier.py               16 unit tests — image + document classifier
-│   └── test_watcher.py                  28 integration tests — full pipeline + custom rules
-├── Dockerfile                           python:3.11-slim + tesseract + CPU torch
-├── docker-compose.yml                   volume mounts, env var overrides
-├── DEMO.md                              step-by-step walkthrough with exact commands
+│   ├── test_classifier.py
+│   └── test_watcher.py
+├── Dockerfile
+├── docker-compose.yml
+├── DEMO.md
 └── backend/requirements.txt
 ```
 
----
+## Prerequisites
 
-## Setup
+- Python 3.11 is recommended for the full local classification pipeline.
+- Node.js 18 or later is required for the Electron application.
+- Tesseract OCR is required for image and scanned-PDF text extraction.
 
-### Prerequisites
-
-- Python 3.10+ (3.11 recommended — required for DistilBERT / Docker)
-- Node.js 18+
-- Tesseract OCR
+Install Tesseract on macOS:
 
 ```bash
-# macOS
 brew install tesseract
+```
 
-# Ubuntu/Debian
+Install it on Ubuntu or Debian:
+
+```bash
 sudo apt install tesseract-ocr
 ```
 
-### Install Python dependencies
+## Setup
+
+Clone the repository:
 
 ```bash
+git clone https://github.com/dhyanagni2001-commits/omnisort-ai.git
 cd omnisort-ai
-pip install -r backend/requirements.txt
 ```
 
-> **Note:** `torch` and `transformers` (for the DistilBERT stage) require Python ≤ 3.12. On Python 3.13, those packages are skipped and the DistilBERT stage degrades gracefully — all other features work normally. Use Docker or a Python 3.11 environment to run the full pipeline.
+Create a virtual environment and install Python dependencies:
 
-### Install Electron dependencies
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+```
+
+Install Electron dependencies:
 
 ```bash
 cd electron-app
 npm install
+cd ..
 ```
-
-### Set your OpenAI API key
-
-```bash
-export OPENAI_API_KEY="sk-..."
-```
-
-Add to your shell profile to make it permanent:
-
-```bash
-echo 'export OPENAI_API_KEY="sk-..."' >> ~/.zshrc
-source ~/.zshrc
-```
-
-> The key is only used at Stage 4 — non-sensitive, ambiguous documents that keyword NLP and DistilBERT both failed to classify confidently.
-
----
-
-## Running
-
-### Python backend only (headless)
-
-```bash
-python -m backend.main
-```
-
-```
-OmniSort AI running
-Watching /Users/you/Downloads
-Watching /Users/you/Desktop
-Watching /Users/you/Documents
-API at http://127.0.0.1:8000
-```
-
-### Full desktop app (Electron + Python)
-
-```bash
-cd electron-app
-npm start
-```
-
-Electron spawns the Python backend automatically and opens the dashboard.
-
-### Docker (full pipeline including DistilBERT)
-
-```bash
-OPENAI_API_KEY=sk-... WATCH_FOLDER=~/Downloads docker-compose up
-```
-
-Docker runs Python 3.11 so the DistilBERT classifier is fully active. The DistilBERT model (~260 MB) downloads on first run and is cached inside the container.
-
----
-
-## Dashboard
-
-The Electron UI connects to `ws://127.0.0.1:8000/ws` and shows:
-
-- **Files Sorted** — total processed count
-- **Duplicates** — files with matching SHA-256
-- **Sensitive** — files containing PII
-- **Live Activity** — real-time feed as files are sorted
-- **File History** — scrollable table with filename, category, size, timestamp
-
----
-
-## REST API
-
-All endpoints served at `http://127.0.0.1:8000`.
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/api/health` | Liveness check → `{"status":"ok"}` |
-| `GET` | `/api/stats` | Totals + per-category counts |
-| `GET` | `/api/files?limit=50&offset=0` | Paginated file history |
-| `GET` | `/api/metrics` | Runtime observability snapshot |
-| `GET` | `/api/search?q=...&limit=10` | Semantic search over processed files |
-| `WS`  | `/ws` | Live event stream (JSON) |
-
-### `/api/metrics` response
-
-```json
-{
-  "files_per_min": 4,
-  "total_files": 37,
-  "ocr_failures": 1,
-  "llm_calls": 3,
-  "avg_classification_ms": 843.21,
-  "avg_llm_ms": 712.50,
-  "duplicates": 3,
-  "duplicate_rate": 0.0811
-}
-```
-
-### WebSocket event shape
-
-```json
-{
-  "type": "file_processed",
-  "filename": "hdfc_march.pdf",
-  "category": "Bank",
-  "is_duplicate": 0,
-  "is_sensitive": 0
-}
-```
-
----
-
-## Semantic search
-
-Every processed text document gets a 384-dimensional embedding stored in SQLite (BAAI/bge-small-en-v1.5 via `fastembed`, ONNX runtime — no PyTorch required).
-
-```bash
-curl "localhost:8000/api/search?q=quarterly+revenue+report&limit=5"
-```
-
-Returns files ranked by cosine similarity — finds the right document even when the filename is `final_FINAL_v3.pdf`. Files without extractable text (images, video, audio) are excluded from results gracefully.
-
----
-
-## Docker
-
-No Python install needed. Mount your watch folder and set your API key:
-
-```bash
-OPENAI_API_KEY=sk-... WATCH_FOLDER=~/Downloads docker-compose up
-```
-
-The API is available at `http://localhost:8000`. Files are sorted into a named Docker volume (`omnisort_output`). To mount the output to a local path instead, edit `docker-compose.yml`:
-
-```yaml
-volumes:
-  - /Users/you/OmniSort:/output
-```
-
-Build the image manually:
-
-```bash
-docker build -t omnisort-ai .
-```
-
----
-
-## Demo
-
-See [DEMO.md](DEMO.md) for a step-by-step walkthrough of every feature with exact commands.
-
----
-
-## AirDrop support
-
-AirDrop writes a `.part` temp file then renames it to the final name. OmniSort catches the rename via `on_moved` (not `on_created`), skips `.part` files entirely, and processes the destination path — so AirDropped files sort correctly.
-
----
-
-## Safety mechanisms
-
-| Mechanism | What it prevents |
-|---|---|
-| `fcntl` PID lock (`/tmp/omnisort.lock`) | Multiple OmniSort instances running simultaneously |
-| `ThreadPoolExecutor(max_workers=4)` | Thread explosion when hundreds of files land at once |
-| `_processing` set + `threading.Lock` | Same file processed twice from concurrent watchdog events |
-| Per-hash `threading.Lock` | Two identical files both passing duplicate check before either writes to DB |
-| `_wait_for_file_ready()` | Processing a file still being written (checks size stability) |
-| DB write after confirmed move | Move fails → DB never written; DB failure → file already sorted, error logged |
-| `SKIP_SUFFIXES` (`.crdownload`, `.part`, `.tmp`, `.download`) | Browser temp files that never stabilise |
-| Dot-file filter (`.DS_Store`, `.com.brave.*`) | macOS metadata and browser internal files |
-| Output folder filter | OmniSort's own `shutil.move` re-triggering the watcher |
-| PII gate on filename before file is opened | Sensitive filenames caught before content is read |
-| PII gate on content before any model call | Sensitive content never sent to DistilBERT or OpenAI |
-
----
 
 ## Configuration
 
-`configs/settings.yaml`:
+Edit `configs/settings.yaml` before starting the watcher:
 
 ```yaml
-watch_folders:            # folders to monitor — add as many as you need
-  - ~/Downloads
-  - ~/Desktop
-  - ~/Documents
+watch_folders:
+  - ~/Downloads/OmniSortInput
 
-output_folder: ~/Downloads/OmniSort
+output_folder: ~/Downloads/OmniSortOutput
 
-custom_rules:             # keyword → folder mappings, checked before NLP/ML/LLM
-  - folder: Bank
-    keywords: ["bank statement", "account number", "HDFC", "ICICI", "SBI"]
-  - folder: Tax
-    keywords: ["form 16", "itr", "income tax", "assessment year"]
+custom_rules:
   - folder: Work
-    keywords: ["standup", "sprint", "jira", "quarterly review"]
-  - folder: Health
-    keywords: ["prescription", "blood report", "diagnosis", "pathology"]
+    keywords:
+      - sprint
+      - project update
 
 tesseract_path: /usr/local/bin/tesseract
 api_host: 127.0.0.1
@@ -553,34 +316,148 @@ log_file: omnisort.log
 file_ready_timeout: 30
 ```
 
----
+For the first test, use dedicated input and output folders containing disposable copies. Do not set the output directory inside a watched input directory unless the implementation’s output-folder exclusion has been verified for that configuration.
+
+## Optional OpenAI Configuration
+
+Set the key in the current shell only if external fallback classification is needed:
+
+```bash
+export OPENAI_API_KEY="your-key"
+```
+
+Do not commit API keys to the repository or place them directly in tracked configuration files.
+
+## Running
+
+### Python Backend
+
+From the repository root:
+
+```bash
+python -m backend.main
+```
+
+The backend starts the configured folder watchers and local API.
+
+### Electron Application
+
+```bash
+cd electron-app
+npm start
+```
+
+The Electron process starts the Python backend and opens the dashboard.
+
+### Docker Compose
+
+Review the volume mappings in `docker-compose.yml` before starting the container. The application can move files within mounted directories.
+
+```bash
+docker compose up --build
+```
+
+Environment-variable names and volume mappings should match the values defined in the Compose file.
+
+## API
+
+The local API is available at `http://127.0.0.1:8000` with the default configuration.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Return service status |
+| `GET` | `/api/stats` | Return file and category counts |
+| `GET` | `/api/files` | Return paginated processing history |
+| `GET` | `/api/metrics` | Return an in-process metrics snapshot |
+| `GET` | `/api/search` | Search indexed document embeddings |
+| `WS` | `/ws` | Stream processing events to the dashboard |
+
+Example history request:
+
+```bash
+curl "http://127.0.0.1:8000/api/files?limit=50&offset=0"
+```
+
+Runtime metrics are reset when the process restarts unless they are separately persisted.
+
+## Dashboard
+
+The Electron dashboard consumes WebSocket events and displays:
+
+- Processed-file count
+- Duplicate count
+- Pattern-matched sensitive-file count
+- Recent activity
+- File history
+
+“Sensitive” in the dashboard means that the current detector matched one of its configured patterns. It does not mean the detector has identified every sensitive file.
 
 ## Tests
+
+Run the test suite from the repository root:
 
 ```bash
 python -m pytest tests/ -v
 ```
 
-```
-tests/test_classifier.py   — 16 tests   (ImageClassifier + classify_document)
-tests/test_watcher.py      — 28 tests   (full pipeline + custom rules)
-─────────────────────────────────────────
-44 tests, 0 failures
-```
+The current tests cover classifier behavior, routing, custom rules, duplicate handling, database records, and several watcher scenarios. Tests that mock models or embeddings verify integration behavior without measuring real model accuracy or latency.
 
-Integration tests cover: image sorting, screenshot detection by filename and resolution, PDF → Invoices / Resumes / Documents, TXT, unsupported extension → Other, PII detection → Sensitive, PII overrides custom rule, custom rule → custom folder, duplicate detection, concurrent deduplication race condition, DB record creation, SHA-256 storage, output-folder re-processing guard.
+## Design Tradeoffs
 
----
+### Cascading Classification
 
-## Supported file types
+Deterministic rules and local models can reduce external API usage and make common routing decisions easier to inspect. Each stage also introduces its own thresholds and failure modes, making overall behavior harder to evaluate.
 
-| Type | Extensions | Processing |
-|---|---|---|
-| Images | `.jpg` `.jpeg` `.png` `.gif` `.webp` `.heic` | PIL classification + optional OCR |
-| PDF | `.pdf` | PyPDF2 text extraction; PyMuPDF + OCR fallback for scanned PDFs |
-| Word | `.docx` `.doc` | python-docx text extraction |
-| Text | `.txt` `.csv` `.md` | plain read |
-| Video | `.mp4` `.mov` `.avi` `.mkv` `.m4v` | routed to `Videos/` |
-| Audio | `.mp3` `.wav` `.aac` `.flac` `.m4a` | routed to `Audio/` |
-| Archive | `.zip` `.rar` `.tar` `.gz` `.7z` | routed to `Archives/` |
-| Other | anything else | routed to `Other/` |
+### Automatic File Movement
+
+Moving files provides immediate organization, but an incorrect category changes the filesystem. A production-oriented version should include dry-run mode, undo history, collision tests, and reconciliation after partial failures.
+
+### Regex PII Detection
+
+Regex is fast, local, and understandable. It cannot recognize every sensitive concept, and pattern formats vary across countries and document types.
+
+### Local Zero-Shot Model
+
+Local inference avoids sending content to an external classifier, but it increases installation size, memory use, and startup time. Its labels and threshold require evaluation on representative documents.
+
+### SQLite Embedding Storage
+
+SQLite keeps deployment simple for a personal desktop application. Similarity search implemented over stored vectors may become slow as the number of processed documents grows.
+
+### Filesystem and Database Consistency
+
+The filesystem and SQLite are separate systems, so a move and a database update cannot be committed atomically together. Recovery or reconciliation logic is needed for failures between those operations.
+
+## Limitations
+
+- There is no documented classification benchmark on a labeled file dataset.
+- The PII patterns cover only a limited set of formats and can miss sensitive content.
+- OCR failures may prevent later classifiers from seeing important text.
+- The external LLM fallback can transmit excerpts from files that pass the local pattern checks.
+- Model confidence is not documented as calibrated.
+- The file-readiness check uses size stability and cannot prove that every writer has closed the file.
+- Automatic moves can place a file in the wrong directory after a classification error.
+- Filesystem moves and database updates are not one atomic transaction.
+- Semantic search does not have a documented relevance benchmark.
+- The local API does not document authentication and should not be exposed publicly.
+- Runtime behavior has not been benchmarked across large folders or different machines.
+
+## Possible Improvements
+
+- Add a dry-run mode that previews every planned move.
+- Add an undo log and a command for restoring moved files.
+- Build a labeled evaluation dataset for routing accuracy and per-category errors.
+- Measure PII detector precision and recall across supported formats.
+- Add stronger local sensitive-content detection before external requests.
+- Add an option that disables all network-based classification.
+- Move duplicate detection before expensive classification where appropriate.
+- Add reconciliation for moved files missing database records.
+- Benchmark semantic-search quality and query latency as the index grows.
+- Add authentication if the API needs to listen beyond localhost.
+- Add continuous integration for the test suite.
+
+## What I Learned
+
+This project helped me combine filesystem events, bounded concurrency, document extraction, OCR, cascading classifiers, duplicate detection, embeddings, SQLite, APIs, and a desktop interface in one application.
+
+It also highlighted that “local-first” is more accurate than claiming complete privacy when an optional external fallback exists. Privacy depends on detector coverage, configuration, error handling, and whether the user enables network-based classification.
