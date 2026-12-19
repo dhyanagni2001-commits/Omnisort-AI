@@ -21,6 +21,7 @@ DEFAULTS = {
     "output_folder": "~/Downloads/OmniSort",
     "instructions": [],
     "sensitive_route_types": SENSITIVE_ROUTING_TYPES,
+    "rename_unclear": True,
     "model": "auto",
     "ocr_max_pages": 10,
     "file_ready_timeout": 30,

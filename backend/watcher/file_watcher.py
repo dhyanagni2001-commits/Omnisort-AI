@@ -16,6 +16,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from backend.ai.engine import EngineError, ModelUnavailable, OllamaEngine
+from backend.classifier.file_namer import FileNamer, clean_stem
 from backend.classifier.folder_chooser import FolderChooser, clean_folder_name
 from backend.classifier.image_classifier import ImageClassifier
 from backend.classifier.llm_classifier import LLMClassifier
@@ -144,6 +145,7 @@ class FileWatcher:
         self.file_organizer = FileOrganizer(settings["output_folder"], self.logger)
         self.folder_chooser = FolderChooser(
             LLMClassifier(self.engine), self.file_organizer.output_folder, settings["instructions"])
+        self.file_namer = FileNamer(self.engine)
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -345,7 +347,7 @@ class FileWatcher:
             "path": path, "filename": name, "extension": ext, "file_type": file_type,
             "file_size": info.st_size, "mtime_ns": info.st_mtime_ns, "state": "ready",
             "folder": None, "reason": "", "sensitive_types": [], "is_sensitive": False,
-            "is_duplicate": False, "embedding": None,
+            "is_duplicate": False, "embedding": None, "new_name": None,
             "file_hash": file_hash or self.duplicate_detector.calculate_file_hash(path),
         }
 
@@ -424,6 +426,8 @@ class FileWatcher:
             result.update(state="review", folder=None)
         elif answer["unsure"] or not answer["folder"]:
             result["state"] = "review"
+        elif self.config["rename_unclear"]:
+            result["new_name"] = self.file_namer.suggest(name, title, text)
         return result
 
     @staticmethod
@@ -444,8 +448,8 @@ class FileWatcher:
 
     # ── step 2: apply ────────────────────────────────────────────────────────
 
-    def apply(self, analysis, folder=None, batch_id=None):
-        """Move an analysed file. `folder` overrides the proposal."""
+    def apply(self, analysis, folder=None, batch_id=None, name=None):
+        """Move an analysed file. `folder` and `name` override the proposal."""
         path = analysis["path"]
         info = _regular_file(path)
         if info is None:
@@ -454,13 +458,16 @@ class FileWatcher:
             raise ValueError("The file changed since it was checked")
         folder = folder or analysis["folder"]
         is_duplicate = analysis["is_duplicate"] and folder in ("Duplicates", "Sensitive")
+        # A name made from the content of a sensitive file could reveal what is in it.
+        if name is None and folder not in ("Duplicates", "Sensitive"):
+            name = analysis.get("new_name")
         file_id, dest = self.file_organizer.sort(path, folder, {
             "extension": analysis["extension"], "file_size": analysis["file_size"],
             "file_hash": analysis["file_hash"], "is_duplicate": int(is_duplicate),
             "is_sensitive": int(folder == "Sensitive"),
             "sensitive_types": json.dumps(analysis["sensitive_types"]),
             "embedding": analysis.get("embedding"), "reason": analysis["reason"],
-        }, batch_id)
+        }, batch_id, name)
         metrics.record_file_processed(is_duplicate=is_duplicate)
         self.logger.log(f"Sorted: {analysis['filename']} → {folder}")
         events.publish({"type": "file_processed", "id": file_id, "filename": analysis["filename"],
@@ -550,7 +557,7 @@ class FileWatcher:
     def apply_preview(self, choices):
         """
         Move the approved files, leave all others alone from now on, and start watching.
-        `choices` is a list of {"path", "folder"}.
+        `choices` is a list of {"path", "folder", "name"}. Without a name, the suggestion is used.
         """
         self._preview_stop.set()
         if self._preview_thread:
@@ -568,10 +575,11 @@ class FileWatcher:
                 continue
             try:
                 folder = self._user_folder(choice.get("folder") or analysis["folder"])
+                name = self._user_name(choice["name"], row["path"]) if choice.get("name") else None
                 # Someone may have replaced the file while the preview was open.
                 if self.duplicate_detector.calculate_file_hash(row["path"]) != analysis["file_hash"]:
                     raise ValueError("The file changed since the preview")
-                self.apply(analysis, folder, batch_id)
+                self.apply(analysis, folder, batch_id, name)
                 self._learn(analysis, folder)
                 moved += 1
             except (OSError, ValueError) as e:
@@ -598,6 +606,18 @@ class FileWatcher:
         existing = {f[0].lower(): f[0] for f in self.folder_chooser.folders()}
         fixed = {"sensitive": "Sensitive", "duplicates": "Duplicates"}
         return fixed.get(cleaned.lower()) or existing.get(cleaned.lower()) or cleaned
+
+    @staticmethod
+    def _user_name(name, path):
+        """The user's name for a file. The extension always stays the same."""
+        old = os.path.basename(path)
+        if name == old:
+            return old
+        extension = os.path.splitext(old)[1]
+        stem = clean_stem(name, extension)
+        if not stem:
+            raise ValueError("Choose a valid file name")
+        return stem + extension
 
     @staticmethod
     def _learn(analysis, folder):
@@ -654,6 +674,12 @@ class FileWatcher:
         self.file_organizer.refile(file_id, folder, is_sensitive=folder == "Sensitive")
         self._learn({"filename": row["filename"], "folder": row["category"],
                      "embedding": row["embedding"]}, folder)
+        events.publish({"type": "status"})
+
+    def rename(self, file_id, name):
+        """Give a sorted file another name."""
+        row = db.get_file(file_id)
+        self.file_organizer.rename(file_id, self._user_name(name, row["original_path"]))
         events.publish({"type": "status"})
 
     def undo_files(self, file_ids):
