@@ -70,20 +70,52 @@ Both models are 4-bit versions that run on llama.cpp. Versions that run on MLX, 
 
 ## How it works
 
+### Parts of the app
+
+Everything inside the box runs on your Mac. The only internet connection is the model download.
+
+```mermaid
+flowchart LR
+    U([You]) --> UI
+    subgraph MAC[Your Mac]
+        UI[App window and menu bar<br>Electron] <-->|Local port,<br>secret token| BE[Backend<br>Python, FastAPI]
+        WF[(Watched folders)] -->|New files| BE
+        BE -->|Moves files| SF[(Topic folders)]
+        BE <--> DB[(History and settings<br>SQLite, JSON)]
+        BE <-->|Text excerpt in,<br>folder name out| AI[AI engine<br>Ollama, Qwen 3.5]
+    end
+    REG[registry.ollama.ai] -.->|Model download, once| AI
+```
+
+The app starts the backend on a random local port with a new secret token each time. The AI engine runs only while there are files to sort.
+
+### How a file is sorted
+
+Cheap checks come first, so many files never reach the AI model.
+
 ```mermaid
 flowchart TD
     A[New file] --> B[Wait until it is complete]
     B --> C{Same content as<br>a sorted file?}
     C -->|Yes| D[Duplicates]
-    C -->|No| E[Read text, with OCR if needed]
+    C -->|No| T{Video, audio, archive,<br>installer or font?}
+    T -->|Yes| M[Folder for that type]
+    T -->|No| E[Read text, with OCR if needed]
     E --> F{Card, ID, PIN<br>or key found?}
     F -->|Yes| G[Sensitive]
-    F -->|No| H{Nearly identical to<br>several sorted files?}
-    H -->|Yes| I[Same folder]
+    F -->|No| P{Screenshot, or photo<br>with little text?}
+    P -->|Yes| Q[Screenshots or Photos]
+    P -->|No| H{Nearly identical to<br>several sorted files?}
+    H -->|Yes| I[Same folder as those files]
     H -->|No| J[Local model chooses a folder]
-    J -->|Unsure| K[Needs review]
+    J -->|Finds private data| G
     J -->|Sure| L[Topic folder]
+    J -->|Unsure| K[Needs Review,<br>file stays in place]
 ```
+
+If the model has not been downloaded yet, files that need it stay in place and wait. Each move is recorded before it happens, so it can be undone, and repaired after a crash.
+
+### Where the code is
 
 | Part | Location |
 |---|---|
@@ -95,8 +127,6 @@ flowchart TD
 | Journaled moves, undo and crash repair | `backend/organizer/file_organizer.py` |
 | Local API | `backend/api/api.py` |
 | Desktop app | `electron-app/` |
-
-The app starts the backend on a random local port with a new secret token each time. The AI engine runs only while there are files to sort.
 
 ## Develop
 
