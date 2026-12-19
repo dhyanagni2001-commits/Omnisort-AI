@@ -1,12 +1,42 @@
 {
-  "name": "omnisort-ai",
-  "version": "1.0.0",
-  "description": "AI-powered file organizer",
+  "name": "omnisort",
+  "productName": "OmniSort",
+  "version": "2.0.0",
+  "description": "Sorts your files into folders with AI that runs on your Mac",
+  "author": "OmniSort",
+  "private": true,
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "electron-builder --mac zip --arm64 --publish never"
   },
-  "dependencies": {
-    "electron": "^28.0.0"
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ai.omnisort.desktop",
+    "productName": "OmniSort",
+    "artifactName": "OmniSort-${version}-${arch}.${ext}",
+    "directories": { "output": "../dist", "buildResources": "assets" },
+    "files": ["main.js", "backend.js", "preload.js", "app.html", "app.css", "app.js", "assets/tray*.png"],
+    "extraResources": [
+      { "from": "../build/backend/omnisort-backend", "to": "backend" },
+      { "from": "../build/licenses", "to": "licenses" }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "14.0",
+      "extendInfo": {
+        "NSDownloadsFolderUsageDescription": "OmniSort reads and sorts the files in folders you choose.",
+        "NSDesktopFolderUsageDescription": "OmniSort reads and sorts the files in folders you choose.",
+        "NSDocumentsFolderUsageDescription": "OmniSort reads and sorts the files in folders you choose.",
+        "NSRemovableVolumesUsageDescription": "OmniSort reads and sorts the files in folders you choose."
+      }
+    }
   }
 }

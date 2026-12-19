@@ -1,67 +1,165 @@
-const { app, BrowserWindow, ipcMain } = require("electron");
-const { spawn } = require("child_process");
+// Desktop shell: window, menu bar item, and a narrow bridge between the page and the backend.
+
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, session, shell } = require("electron");
 const path = require("path");
+const { Backend } = require("./backend");
 
-let mainWindow;
-let pythonProcess;
+// Routes the page may call. Anything else is refused.
+const ROUTES = [
+  /^GET \/api\/(status|stats|files|folders|settings|preview|review|batches|metrics)$/,
+  /^GET \/api\/(files|search)\?[\w=&%.~*'()+-]+$/,
+  /^PUT \/api\/settings$/,
+  /^POST \/api\/(pause|resume|undo|model\/download|model\/cancel)$/,
+  /^POST \/api\/preview\/(start|stop|apply)$/,
+  /^POST \/api\/review\/(resolve|dismiss|retry)$/,
+  /^POST \/api\/files\/\d+\/folder$/,
+];
 
-function startPython() {
-  const projectRoot = path.join(__dirname, "..");
-  pythonProcess = spawn("python", ["-m", "backend.main"], {
-    cwd: projectRoot,
-    env: { ...process.env, PYTHONPATH: projectRoot },
-  });
+let window = null;
+let tray = null;
+let quitting = false;
+let paused = false;
+let trayRefresh = null;
+const backend = new Backend(app.isPackaged);
 
-  pythonProcess.stdout.on("data", (data) => {
-    console.log(`[backend] ${data}`);
-  });
-
-  pythonProcess.stderr.on("data", (data) => {
-    console.error(`[backend] ${data}`);
-  });
-
-  pythonProcess.on("close", (code) => {
-    console.log(`[backend] exited with code ${code}`);
-  });
+function send(channel, data) {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, data);
 }
 
-function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 1100,
-    height: 720,
-    minWidth: 800,
-    minHeight: 560,
+function showWindow() {
+  if (window) {
+    window.show();
+    window.focus();
+    return;
+  }
+  if (app.dock) app.dock.show();
+  window = new BrowserWindow({
+    width: 1000, height: 680, minWidth: 760, minHeight: 480,
     titleBarStyle: "hiddenInset",
-    backgroundColor: "#0f1117",
+    trafficLightPosition: { x: 18, y: 18 },
+    // The sidebar shows the standard macOS material; the page paints the rest.
+    vibrancy: "sidebar",
+    backgroundColor: "#00000000",
+    show: false,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
     },
   });
-
-  const htmlPath = path.join(__dirname, "app.html");
-  console.log("[main] loading", htmlPath);
-  mainWindow.loadFile(htmlPath);
-  mainWindow.webContents.on("did-fail-load", (e, code, desc) => {
-    console.error("[main] load failed:", code, desc);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.once("ready-to-show", () => window.show());
+  // Closing frees the window's memory. Sorting continues from the menu bar.
+  window.on("closed", () => {
+    window = null;
+    if (app.dock && !quitting) app.dock.hide();
   });
-  mainWindow.webContents.on("did-finish-load", () => {
-    console.log("[main] window loaded OK");
-  });
-  mainWindow.on("closed", () => { mainWindow = null; });
+  window.loadFile(path.join(__dirname, "app.html"));
 }
 
-app.whenReady().then(() => {
-  startPython();
-  // Give the Python server 2 seconds to start before opening the window
-  setTimeout(createWindow, 2000);
-});
+async function openSortedFolder() {
+  try {
+    const { output_folder: folder } = await backend.request("GET", "/api/status");
+    const problem = await shell.openPath(folder);
+    if (problem) dialog.showMessageBox({ message: "Nothing has been sorted yet.", detail: folder });
+  } catch { /* The backend is still starting. */ }
+}
 
-app.on("window-all-closed", () => {
-  if (pythonProcess) pythonProcess.kill();
-  if (process.platform !== "darwin") app.quit();
-});
+async function refreshTray() {
+  let label = backend.state === "failed" ? "OmniSort has stopped" : "Starting…";
+  if (backend.state === "ready") {
+    try {
+      const status = await backend.request("GET", "/api/status");
+      paused = status.paused;
+      const waiting = status.review + status.waiting;
+      label = !status.setup_complete ? "Finish setup to begin" : paused ? "Paused" : "Watching for new files";
+      if (waiting) label += ` · ${waiting} need attention`;
+    } catch { /* Keep the default label. */ }
+  }
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label, enabled: false },
+    { type: "separator" },
+    { label: "Open OmniSort", click: showWindow },
+    { label: "Open Sorted Folder", click: openSortedFolder },
+    {
+      label: paused ? "Resume Sorting" : "Pause Sorting",
+      enabled: backend.state === "ready",
+      click: () => backend.request("POST", paused ? "/api/resume" : "/api/pause").catch(() => {}),
+    },
+    { type: "separator" },
+    { label: "Quit OmniSort", click: () => app.quit() },
+  ]));
+}
 
-app.on("activate", () => {
-  if (mainWindow === null) createWindow();
-});
+function scheduleTrayRefresh() {
+  if (!trayRefresh) trayRefresh = setTimeout(() => { trayRefresh = null; refreshTray(); }, 500);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", showWindow);
+
+  app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(false));
+
+    const icon = nativeImage.createFromPath(path.join(__dirname, "assets", "trayTemplate.png"));
+    icon.setTemplateImage(true);
+    tray = new Tray(icon);
+    tray.setToolTip("OmniSort");
+
+    ipcMain.handle("api", async (event, method, route, body) => {
+      if (!ROUTES.some((allowed) => allowed.test(`${method} ${route}`))) return { error: "Not allowed" };
+      try {
+        return { data: await backend.request(method, route, body) };
+      } catch (error) {
+        return { error: error.message };
+      }
+    });
+    ipcMain.handle("backend-state", () => backend.state);
+    ipcMain.handle("choose-folders", async (event, multiple) => {
+      const result = await dialog.showOpenDialog(window, {
+        properties: ["openDirectory", "createDirectory", ...(multiple ? ["multiSelections"] : [])],
+      });
+      return result.canceled ? [] : result.filePaths;
+    });
+    ipcMain.handle("default-folder", () => app.getPath("downloads"));
+    ipcMain.handle("open-sorted-folder", openSortedFolder);
+    // Reveal by id, so the page cannot open arbitrary paths.
+    ipcMain.handle("reveal", async (event, id) => {
+      const files = await backend.request("GET", "/api/files?limit=500");
+      const file = files.find((f) => f.id === id);
+      if (file) shell.showItemInFolder(file.destination_path);
+    });
+    // Finder's own icons. The page can only ask for an icon, not read the file.
+    ipcMain.handle("icon", async (event, target) => {
+      try {
+        return (await app.getFileIcon(String(target), { size: "normal" })).toDataURL();
+      } catch {
+        return null;
+      }
+    });
+    ipcMain.handle("login-item", (event, enabled) => {
+      if (typeof enabled === "boolean") app.setLoginItemSettings({ openAtLogin: enabled });
+      return app.getLoginItemSettings().openAtLogin;
+    });
+
+    backend.on("state", (state) => { send("backend-state", state); scheduleTrayRefresh(); });
+    backend.on("event", (event) => { send("event", event); scheduleTrayRefresh(); });
+    backend.start();
+    refreshTray();
+
+    // Started at login: stay in the menu bar.
+    if (app.getLoginItemSettings().wasOpenedAtLogin) app.dock?.hide();
+    else showWindow();
+  });
+
+  app.on("activate", showWindow);
+  app.on("window-all-closed", () => {});
+  app.on("before-quit", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    quitting = true;
+    backend.stop().finally(() => app.quit());
+  });
+}
