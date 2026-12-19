@@ -22,6 +22,8 @@ DEFAULTS = {
     "instructions": [],
     "sensitive_route_types": SENSITIVE_ROUTING_TYPES,
     "rename_unclear": True,
+    "reminders": True,
+    "answer_questions": True,
     "model": "auto",
     "ocr_max_pages": 10,
     "file_ready_timeout": 30,
