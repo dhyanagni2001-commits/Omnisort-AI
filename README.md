@@ -19,6 +19,7 @@ After that, new files are sorted as they arrive. Closing the window keeps OmniSo
 ## What it does
 
 - **Reads** PDF (including scans), Word, PowerPoint, Excel, RTF, HTML, EPUB, text, code, and text in images, including iPhone photos. Old `.ppt`, Keynote, Pages and Numbers files are sorted by filename only.
+- **Renames files with unclear names.** `scan_0042.pdf` becomes `Electric Bill Northwind Energy March 2026.pdf`. Clear names are kept, and so are the names of sensitive files and duplicates. You see each new name in the preview, can edit it later, and can turn renaming off in Settings.
 - **Follows your instructions.** In Settings, write what you want in plain words, such as "Put machine learning slides in ML Slides". The smaller model misses some of these.
 - **Learns from corrections.** Change a file's folder in the app, and similar files are more likely to follow.
 - **Keeps sensitive files apart.** Payment cards, PINs, passwords, passports, travel visas, Social Security numbers, Aadhaar, PAN, driving licences, national IDs, IBANs and private keys go to `Sensitive`. An email address or phone number alone does not, so resumes are sorted as resumes.
@@ -63,6 +64,7 @@ Both models are 4-bit versions that run on llama.cpp. Versions that run on MLX, 
 ## Limits
 
 - Sensitive files can be missed, for example when a photo is blurred. Do not treat `Sensitive` as a security feature: it is an ordinary folder.
+- Suggested names can be vague or miss a detail. Dates and numbers that do not appear in the file are removed.
 - The model sometimes picks a neighbouring topic, such as `Resumes` for a cover letter.
 - Only files directly inside a watched folder are sorted, not those in its subfolders.
 - iCloud files that have not been downloaded are skipped.
@@ -109,7 +111,8 @@ flowchart TD
     H -->|Yes| I[Same folder as those files]
     H -->|No| J[Local model chooses a folder]
     J -->|Finds private data| G
-    J -->|Sure| L[Topic folder]
+    J -->|Sure| N[Suggest a name,<br>if the name is unclear]
+    N --> L[Topic folder]
     J -->|Unsure| K[Needs Review,<br>file stays in place]
 ```
 
@@ -122,6 +125,7 @@ If the model has not been downloaded yet, files that need it stay in place and w
 | Pipeline, preview and user actions | `backend/watcher/file_watcher.py` |
 | Prompt and reply checks | `backend/classifier/llm_classifier.py` |
 | Folder names, reuse and corrections | `backend/classifier/folder_chooser.py` |
+| Names for unclear files | `backend/classifier/file_namer.py` |
 | Local AI engine (Ollama) | `backend/ai/engine.py` |
 | Sensitive-data checks | `backend/sensitive_detection/sensitive.py` |
 | Journaled moves, undo and crash repair | `backend/organizer/file_organizer.py` |
