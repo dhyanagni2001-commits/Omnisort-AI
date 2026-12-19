@@ -201,8 +201,9 @@ class SensitiveDetector:
         count = 0
         for m in _AADHAAR.finditer(text):
             if _verhoeff_ok(re.sub(r"\D", "", m.group())):
-                # Printed cards group the digits 4-4-4; an unbroken number needs a label.
-                if m.group(1) == " " or _near(text, m, _AADHAAR_WORDS, 200):
+                # Printed cards group the digits 4-4-4. One in ten groups of years or table values
+                # passes the checksum, so long documents and unbroken numbers need a label.
+                if (m.group(1) == " " and len(text) < 3000) or _near(text, m, _AADHAAR_WORDS, 200):
                     count += 1
         return count
 
@@ -215,7 +216,8 @@ class SensitiveDetector:
 
     @staticmethod
     def _credentials(text):
-        passwords = sum(1 for m in _PASSWORD.finditer(text) if not _NOT_PASSWORDS.match(m.group("value")))
+        passwords = sum(1 for m in _PASSWORD.finditer(text) if not _NOT_PASSWORDS.match(m.group("value"))
+                        and text[m.end():m.end() + 1] != "(")     # password = read_it() is program code
         return passwords + sum(
             len(p.findall(text)) for p in (_PIN, _PIN_PHRASE, _CVV, _OTP, _RECOVERY))
 
