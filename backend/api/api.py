@@ -1,107 +1,254 @@
-# FastAPI REST + WebSocket server.
-# All endpoints bind to 127.0.0.1 by default, so open CORS is acceptable.
+# Local REST and WebSocket API used by the desktop app.
+# Only this computer can connect, and the app passes a secret token that changes every launch.
 
-import asyncio
-import json
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+import hmac
+import os
+from typing import Annotated
+
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from backend.database import db
-from backend.watcher.file_watcher import event_queue
+from backend.embeddings.embedding import embed_text, similarities
+from backend.events import events
 from backend.metrics.metrics import metrics
-from backend.embeddings.embedding import embed_text, cosine_similarity
 
-app = FastAPI(title="OmniSort AI", version="1.0.0")
-
-# Allow all origins — safe because the server only listens on localhost.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Tracks all currently open WebSocket connections for broadcasting file events.
-active_connections: list[WebSocket] = []
+TOKEN_HEADER = "x-omnisort-token"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 
-@app.on_event("startup")
-def on_startup():
-    # Ensure the SQLite schema exists before the first request arrives.
-    db.init_db()
+def _host_name(value):
+    """Host without its port."""
+    value = (value or "").split("://")[-1].split("/")[0]
+    return value.rsplit(":", 1)[0] if ":" in value and not value.endswith("]") else value
 
 
-@app.get("/api/health")
-def health():
-    """Liveness probe — used by Docker health checks and uptime monitors."""
-    return {"status": "ok"}
+def _allowed(headers):
+    # A website can aim requests at localhost. Checking Host stops DNS rebinding, and checking
+    # Origin stops cross-site calls, even when no token is set during development.
+    if _host_name(headers.get("host")) not in LOCAL_HOSTS:
+        return False
+    if headers.get("origin") is not None and _host_name(headers["origin"]) not in LOCAL_HOSTS:
+        return False
+    token = os.environ.get("OMNISORT_TOKEN", "")
+    return not token or hmac.compare_digest(headers.get(TOKEN_HEADER, "").encode(), token.encode())
 
 
-@app.get("/api/stats")
-def stats():
-    """Return aggregate file counts: total, duplicates, sensitive, and per-category."""
-    return db.get_stats()
+class PreviewChoice(BaseModel):
+    path: str
+    folder: str | None = None
 
 
-@app.get("/api/files")
-def files(limit: int = 50, offset: int = 0):
-    """Paginated file history ordered by most recently processed."""
-    return db.get_files(limit=limit, offset=offset)
+class PreviewApply(BaseModel):
+    items: list[PreviewChoice]
 
 
-@app.get("/api/metrics")
-def get_metrics():
-    """Return the current observability snapshot from the in-process metrics store."""
-    return metrics.snapshot()
+class PathFolder(BaseModel):
+    path: str
+    folder: str
 
 
-@app.get("/api/search")
-def search(q: str, limit: int = 10):
-    """
-    Semantic search over all processed files with stored embeddings.
-    Embeds the query, computes cosine similarity against every stored vector,
-    and returns the top `limit` results sorted by score descending.
-    Files without embeddings (images, video, audio) are excluded from candidates.
-    """
-    query_vec = embed_text(q)
-    rows = db.get_files_with_embeddings()
+class PathOnly(BaseModel):
+    path: str
 
-    results = []
-    for row in rows:
-        # Deserialise the JSON-encoded embedding stored in SQLite.
+
+class FolderOnly(BaseModel):
+    folder: str
+
+
+class UndoRequest(BaseModel):
+    file_ids: list[int] = []
+    batch_id: str | None = None
+
+
+class SettingsUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    watch_folders: list[str] | None = None
+    output_folder: str | None = None
+    instructions: list[Annotated[str, Field(max_length=300)]] | None = Field(default=None, max_length=30)
+    sensitive_route_types: list[str] | None = None
+    model: str | None = None
+
+
+def create_app(watcher):
+    app = FastAPI(title="OmniSort", version="2.0.0")
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if not _allowed(request.headers):
+            return JSONResponse({"detail": "Not allowed"}, status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(LookupError)
+    async def not_found(request, error):
+        return JSONResponse({"detail": str(error)}, status_code=404)
+
+    @app.exception_handler(ValueError)
+    async def invalid(request, error):
+        return JSONResponse({"detail": str(error)}, status_code=400)
+
+    @app.exception_handler(OSError)
+    async def file_problem(request, error):
+        return JSONResponse({"detail": error.strerror or str(error)}, status_code=409)
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/status")
+    def status():
+        return watcher.status()
+
+    @app.get("/api/stats")
+    def stats():
+        return db.get_stats()
+
+    @app.get("/api/metrics")
+    def get_metrics():
+        return metrics.snapshot()
+
+    @app.get("/api/files")
+    def files(limit: int = 50, offset: int = 0, folder: str | None = None):
+        return db.get_files(limit=limit, offset=offset, folder=folder)
+
+    @app.get("/api/folders")
+    def folders():
+        return [{"name": n, "description": d} for n, d in watcher.folder_chooser.folders()]
+
+    @app.get("/api/search")
+    def search(q: str, limit: int = 10):
+        """Files ranked by meaning. Sensitive files are stored without an embedding."""
+        vector = embed_text(q)
+        rows, matrix = db.get_embedding_matrix()
+        if vector is None or not rows:
+            return []
+        scores = similarities(vector, matrix)
+        order = np.argsort(-scores)[:max(1, min(limit, 100))]
+        # Every file has some similarity to any query, so drop those well below the best match.
+        order = [i for i in order if scores[i] >= max(0.5, scores[order[0]] - 0.15)]
+        found = db.get_files_by_ids([rows[i]["id"] for i in order])
+        return [{**found[rows[i]["id"]], "score": round(float(scores[i]), 4)}
+                for i in order if rows[i]["id"] in found]
+
+    # ── settings and model ───────────────────────────────────────────────────
+
+    @app.get("/api/settings")
+    def get_settings():
+        return watcher.config
+
+    @app.put("/api/settings")
+    def put_settings(body: SettingsUpdate):
+        changes = body.model_dump(exclude_none=True)
+        output = os.path.realpath(os.path.expanduser(
+            changes.get("output_folder") or watcher.config["output_folder"]))
+        for folder in changes.get("watch_folders", []):
+            real = os.path.realpath(os.path.expanduser(folder))
+            if not os.path.isdir(real):
+                raise ValueError(f"Folder not found: {folder}")
+            if real == output or real.startswith(output + os.sep):
+                raise ValueError("A watched folder cannot be inside the sorted folder")
+        watcher.update_settings(changes)
+        return watcher.config
+
+    @app.post("/api/model/download")
+    def download_model():
+        watcher.start_model_download()
+        return watcher.engine.status()
+
+    @app.post("/api/model/cancel")
+    def cancel_model():
+        watcher.engine.cancel_download()
+        return {"ok": True}
+
+    @app.post("/api/pause")
+    def pause():
+        watcher.set_paused(True)
+        return watcher.status()
+
+    @app.post("/api/resume")
+    def resume():
+        watcher.set_paused(False)
+        return watcher.status()
+
+    # ── preview ──────────────────────────────────────────────────────────────
+
+    def describe(row):
+        a = row["analysis"]
+        return {"path": row["path"], "filename": a["filename"], "folder": row["folder"],
+                "reason": row["reason"], "state": a["state"], "file_size": a.get("file_size"),
+                "is_sensitive": a.get("is_sensitive", False), "is_duplicate": a.get("is_duplicate", False)}
+
+    @app.post("/api/preview/start")
+    def preview_start():
+        watcher.start_preview()
+        return watcher.preview_status()
+
+    @app.post("/api/preview/stop")
+    def preview_stop():
+        watcher.stop_preview()
+        return watcher.preview_status()
+
+    @app.get("/api/preview")
+    def preview():
+        return {**watcher.preview_status(), "items": [describe(r) for r in db.get_pending(["preview"])]}
+
+    @app.post("/api/preview/apply")
+    def preview_apply(body: PreviewApply):
+        return watcher.apply_preview([i.model_dump() for i in body.items])
+
+    # ── review, corrections and undo ─────────────────────────────────────────
+
+    @app.get("/api/review")
+    def review():
+        return [{**describe(r), "state": r["state"]} for r in watcher.parked_files()]
+
+    @app.post("/api/review/resolve")
+    def review_resolve(body: PathFolder):
+        return {"id": watcher.resolve(body.path, body.folder)}
+
+    @app.post("/api/review/dismiss")
+    def review_dismiss(body: PathOnly):
+        watcher.dismiss(body.path)
+        return {"ok": True}
+
+    @app.post("/api/review/retry")
+    def review_retry():
+        watcher.retry_pending()
+        return {"ok": True}
+
+    @app.post("/api/files/{file_id}/folder")
+    def change_folder(file_id: int, body: FolderOnly):
+        if not db.get_file(file_id):
+            raise HTTPException(404, "File not found")
+        watcher.change_folder(file_id, body.folder)
+        return {"ok": True}
+
+    @app.get("/api/batches")
+    def batches():
+        return db.get_batches()
+
+    @app.post("/api/undo")
+    def undo(body: UndoRequest):
+        ids = list(body.file_ids) + (db.batch_file_ids(body.batch_id) if body.batch_id else [])
+        return watcher.undo_files(ids)
+
+    # ── live events ──────────────────────────────────────────────────────────
+
+    @app.websocket("/ws")
+    async def live(websocket: WebSocket):
+        if not _allowed(websocket.headers):
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        queue = events.subscribe()
         try:
-            file_vec = json.loads(row["embedding"]) if row.get("embedding") else []
-        except Exception:
-            file_vec = []
-        score = cosine_similarity(query_vec, file_vec)
-        results.append({**row, "score": score})
+            while True:
+                await websocket.send_json(await queue.get())
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            events.unsubscribe(queue)
 
-    # Return highest-scoring files first.
-    results.sort(key=lambda r: r["score"], reverse=True)
-    return results[:limit]
-
-
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
-    """
-    Accepts a WebSocket connection and streams file-processed events in real time.
-    Polls the shared event_queue every 200 ms and broadcasts each event as JSON
-    to all connected clients. Removes the connection cleanly on disconnect.
-    """
-    await websocket.accept()
-    active_connections.append(websocket)
-    try:
-        while True:
-            # Drain all available events and broadcast them.
-            try:
-                event = event_queue.get_nowait()
-                for conn in active_connections:
-                    try:
-                        await conn.send_json(event)
-                    except Exception:
-                        pass  # Stale connection — will be removed on its own disconnect.
-            except Exception:
-                pass  # Queue empty — nothing to send this tick.
-            await asyncio.sleep(0.2)
-    except WebSocketDisconnect:
-        active_connections.remove(websocket)
+    return app
