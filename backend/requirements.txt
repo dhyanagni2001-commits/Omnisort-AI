@@ -1,16 +1,16 @@
-openai>=1.30.0
-pymupdf>=1.23.0
-watchdog>=3.0.0
-fastembed>=0.2.0
-PyPDF2>=3.0.0
-python-docx>=0.8.11
-Pillow>=10.0.0
-pytesseract>=0.3.10
-fastapi>=0.100.0
-uvicorn[standard]>=0.23.0
-websockets>=11.0.0
-pyyaml>=6.0.0
-numpy>=1.24.0
-# DistilBERT zero-shot classifier — requires Python <=3.12 (or use Docker)
-torch>=2.0.0
-transformers>=4.40.0
+# Pinned so that every build ships the same tested versions.
+fastapi==0.168.3
+fastembed==0.10.0
+numpy==2.5.5
+ocrmac==1.0.1 ; sys_platform == "darwin"
+onnxruntime==1.32.0
+openpyxl==3.1.5
+Pillow==13.0.0
+pypdfium2==5.15.2
+pytesseract==0.3.13
+python-docx==1.2.0
+python-pptx==1.0.2
+PyYAML==6.0.5
+uvicorn==0.58.0
+watchdog==7.1.1
+websockets==17.4
