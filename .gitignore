@@ -5,16 +5,17 @@ __pycache__/
 .pytest_cache/
 
 # Runtime files
-database/omnisort.db
+/database/
 *.log
-/tmp/omnisort.lock
+/build/
+/dist/
+.venv/
 
 # Models (empty placeholders)
 models/
 
 # Node
 electron-app/node_modules/
-electron-app/package-lock.json
 
 # macOS
 .DS_Store

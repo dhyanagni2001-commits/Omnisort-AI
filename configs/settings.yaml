@@ -1,33 +1,17 @@
-watch_folders:
-  - ~/Downloads
-  - ~/Desktop
-  - ~/Documents
+# Defaults shipped with the app. Each user's own choices are saved in
+# ~/Library/Application Support/OmniSort/settings.yaml and override these.
+
+# Nothing is watched until the user picks folders on first launch.
+watch_folders: []
 output_folder: ~/Downloads/OmniSort
-tesseract_path: /usr/local/bin/tesseract
-text_model: sentence-transformers/all-MiniLM-L6-v2
-api_host: 127.0.0.1
-api_port: 8000
-log_file: omnisort.log
+
+# Plain-language guidance for the model, for example:
+#   - Put machine learning slides in "ML Slides".
+#   - Keep all insurance documents together.
+instructions: []
+
+# "auto" picks a model that fits this computer's memory.
+model: auto
+
+ocr_max_pages: 10
 file_ready_timeout: 30
-
-custom_rules:
-  - folder: Bank
-    keywords: ["bank statement", "account number", "transaction history", "HDFC", "ICICI", "SBI", "axis bank"]
-  - folder: Tax
-    keywords: ["form 16", "itr", "income tax", "pan card", "assessment year", "tds certificate"]
-  - folder: Work
-    keywords: ["standup", "sprint", "jira", "confluence", "quarterly review", "performance review"]
-  - folder: Health
-    keywords: ["prescription", "diagnosis", "blood report", "discharge summary", "pathology"]
-
-categories:
-  - Photos
-  - Screenshots
-  - Documents
-  - Invoices
-  - Resumes
-  - Legal
-  - Videos
-  - Audio
-  - Archives
-  - Other
