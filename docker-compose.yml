@@ -1,20 +1,16 @@
-version: "3.9"
-
 services:
   omnisort:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"     # This computer only
     volumes:
-      - ${WATCH_FOLDER:-~/Downloads}:/watch
-      - omnisort_output:/output
-      - omnisort_db:/app/database
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - OMNISORT_WATCH_FOLDER=/watch
-      - OMNISORT_OUTPUT_FOLDER=/output
+      # Everything in WATCH_FOLDER is sorted as soon as the container starts.
+      - ${WATCH_FOLDER:?Set WATCH_FOLDER to the folder you want sorted}:/watch
+      - ${OUTPUT_FOLDER:?Set OUTPUT_FOLDER to where sorted files should go}:/output
+      - omnisort_data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
 volumes:
-  omnisort_output:
-  omnisort_db:
+  omnisort_data:

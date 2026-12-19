@@ -1,0 +1,27 @@
+name: Test and build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v5
+      - run: scripts/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniSort-mac
+          path: dist/*.zip
+          if-no-files-found: error

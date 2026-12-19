@@ -1,24 +1,14 @@
-# Translates raw metadata signals into routing flags that FileOrganizer reads.
+# Decides which detected types actually send a file to Sensitive/.
 
-import json
+from backend.config.settings import SENSITIVE_ROUTING_TYPES
 
 
 class PolicyEngine:
-    """Sets is_sensitive, sensitive_types, and is_duplicate flags on the metadata dict."""
+    """Applies the user's list of sensitive types to detector output."""
 
-    def apply_policies(self, file_path, metadata):
-        """
-        Reads sensitive_info (dict of {type: [matches]}) and duplicate flag,
-        then writes three keys back into metadata in-place:
-          - is_sensitive:   bool — True if any PII pattern matched
-          - sensitive_types: JSON array of PII type names, e.g. '["email","ssn"]'
-          - is_duplicate:   bool — True if the file's hash already exists in the DB
-        """
-        sensitive_info = metadata.get("sensitive_info", {})
+    def __init__(self, route_types=None):
+        self.route_types = set(SENSITIVE_ROUTING_TYPES if route_types is None else route_types)
 
-        # Any non-empty sensitive_info dict means PII was found.
-        metadata["is_sensitive"] = bool(sensitive_info)
-        metadata["sensitive_types"] = json.dumps(list(sensitive_info.keys())) if sensitive_info else "[]"
-
-        # 'duplicate' was set by DuplicateDetector.is_duplicate() earlier in the pipeline.
-        metadata["is_duplicate"] = metadata.get("duplicate", False)
+    def is_sensitive(self, found_types):
+        """True if any detected type is one the user wants kept in Sensitive/."""
+        return any(kind in self.route_types for kind in found_types)

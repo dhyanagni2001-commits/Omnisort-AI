@@ -21,11 +21,11 @@ class Metrics:
         self.duplicates:   int = 0
         self.total_files:  int = 0
 
-        # Running sum and count for average classification latency (NLP + optional LLM).
+        # Running sum and count for average classification latency (similarity + model).
         self._classification_total_ms: float = 0.0
         self._classification_count:    int   = 0
 
-        # Separate running sum for LLM-only round-trip latency.
+        # Separate running sum for model-only latency.
         self._llm_total_ms: float = 0.0
 
     # ── record helpers ────────────────────────────────────────────────────────
@@ -46,14 +46,14 @@ class Metrics:
             self.ocr_failures += 1
 
     def record_classification(self, elapsed_ms: float):
-        """Call with the wall-clock time for the full classification block (NLP + LLM)."""
+        """Call with the wall-clock time for the full classification block (similarity + model)."""
         with self._lock:
             self._classification_total_ms += elapsed_ms
             self._classification_count    += 1
 
     def record_llm_call(self, elapsed_ms: float):
-        """Call with the OpenAI round-trip time. Separate from record_classification
-        so avg_llm_ms reflects the API latency alone, not the entire classification block."""
+        """Call with the local model time. Separate from record_classification
+        so avg_llm_ms reflects the model latency alone, not the entire classification block."""
         with self._lock:
             self.llm_calls     += 1
             self._llm_total_ms += elapsed_ms

@@ -1,46 +1,80 @@
-# Semantic text embedding using fastembed (ONNX runtime, no PyTorch required).
-# Model: BAAI/bge-small-en-v1.5 — 384-dim vectors, ~40 MB download on first use.
-# Works on Python 3.13+. All failures return [] so file sorting is never interrupted.
+# Text embeddings with fastembed (ONNX, CPU only). Used for search, for finding similar
+# files and corrections, and for spotting folder names that mean the same thing.
+# The model is bundled with the app and released from memory when idle.
+
+import os
+import threading
 
 import numpy as np
 
-# Module-level cache so the model is loaded once per process.
+from backend.config.settings import resource_path
+
+MODEL_NAME = "BAAI/bge-small-en-v1.5"
+IDLE_SECONDS = 120
+
 _model = None
+_lock = threading.Lock()
+_timer = None
+
+
+def _model_folder():
+    for path in (resource_path("embedding"), resource_path("build/embedding")):
+        if os.path.exists(os.path.join(path, "model_optimized.onnx")):
+            return path
+    return None
 
 
 def _get_model():
-    # Deferred import: the module can be imported even if fastembed isn't installed.
+    # Deferred import keeps startup fast. Caller holds _lock.
     global _model
     if _model is None:
         from fastembed import TextEmbedding
-        _model = TextEmbedding("BAAI/bge-small-en-v1.5")
+        folder = _model_folder()
+        options = {"specific_model_path": folder} if folder else {}
+        _model = TextEmbedding(MODEL_NAME, threads=2, **options)
     return _model
 
 
-def embed_text(text: str) -> list[float]:
-    """
-    Return a 384-dimensional embedding for the given text.
-    Input is truncated to 1,000 characters — enough for classification signal.
-    Returns an empty list on any failure; the caller stores NULL in the DB instead.
-    """
-    if not text or not text.strip():
-        return []
+def _release():
+    global _model
+    with _lock:
+        _model = None
+
+
+def _restart_timer():
+    global _timer
+    if _timer:
+        _timer.cancel()
+    _timer = threading.Timer(IDLE_SECONDS, _release)
+    _timer.daemon = True
+    _timer.start()
+
+
+def embed_texts(texts):
+    """Unit-length float32 vectors, one row per text, or None if the model is unavailable."""
+    if not texts:
+        return None
     try:
-        model = _get_model()
-        result = list(model.embed([text[:1000]]))
-        return result[0].tolist()
+        with _lock:
+            vectors = np.array(list(_get_model().embed([t[:2000] for t in texts])), dtype=np.float32)
+            _restart_timer()
     except Exception:
-        return []
+        return None
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    return vectors / np.where(norms == 0, 1, norms)
 
 
-def cosine_similarity(a: list[float], b: list[float]) -> float:
-    """
-    Compute cosine similarity between two embedding vectors.
-    Returns 0.0 if either vector is empty or the lengths don't match,
-    and 0.0 if the denominator is zero (zero-magnitude vectors).
-    """
-    if not a or not b or len(a) != len(b):
-        return 0.0
-    va, vb = np.array(a), np.array(b)
-    denom = float(np.linalg.norm(va) * np.linalg.norm(vb))
-    return float(np.dot(va, vb) / denom) if denom > 0 else 0.0
+def embed_text(text):
+    """Vector for one text, or None for empty text or an unavailable model."""
+    if not text or not text.strip():
+        return None
+    vectors = embed_texts([text])
+    return None if vectors is None else vectors[0]
+
+
+def similarities(vector, matrix):
+    """Cosine similarity of one vector against every row of a matrix."""
+    if vector is None or matrix is None or not len(matrix) or matrix.shape[1] != len(vector):
+        return np.zeros(0 if matrix is None else len(matrix), dtype=np.float32)
+    norms = np.linalg.norm(matrix, axis=1) * (np.linalg.norm(vector) or 1)
+    return (matrix @ vector) / np.where(norms == 0, 1, norms)

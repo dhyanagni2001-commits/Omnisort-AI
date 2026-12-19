@@ -1,47 +1,62 @@
-# Entry point — starts the file watcher and the FastAPI server as parallel processes.
+# Entry point. Runs the file watcher and the local API in one process.
+# Prints "OMNISORT_READY <port>" once the API accepts connections.
 
-import threading
-import uvicorn
-import yaml
 import os
+import signal
+import socket
+import sys
+import threading
 
+import uvicorn
+
+from backend.api.api import create_app
 from backend.watcher.file_watcher import FileWatcher
-from backend.api.api import app
 
 
-def load_config():
-    # Resolve the config path relative to this file so it works from any cwd.
-    config_path = os.path.join(os.path.dirname(__file__), "../configs/settings.yaml")
-    with open(os.path.abspath(config_path)) as f:
-        return yaml.safe_load(f)
+class _Server(uvicorn.Server):
+    """Announces the port after startup, so the desktop app does not have to guess."""
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets=sockets)
+        if self.started:
+            print(f"OMNISORT_READY {sockets[0].getsockname()[1]}", flush=True)
 
 
-def run_api(host, port):
-    # log_level="warning" suppresses per-request access noise in the terminal.
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+def _exit_with_parent(server):
+    # The desktop app holds our stdin open. End of input means it quit or crashed.
+    while sys.stdin.buffer.read(1024):
+        pass
+    server.should_exit = True
+
+
+def main():
+    try:
+        os.nice(10)  # Give way to whatever the user is doing. The AI engine inherits this.
+    except OSError:
+        pass
+
+    watcher = FileWatcher()
+    try:
+        watcher.start()
+    except RuntimeError as e:
+        print(e, file=sys.stderr)
+        return 3
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((os.environ.get("OMNISORT_HOST", "127.0.0.1"), int(os.environ.get("OMNISORT_PORT", "8000"))))
+    server = _Server(uvicorn.Config(create_app(watcher), log_level="warning", timeout_graceful_shutdown=2))
+    if os.environ.get("OMNISORT_EXIT_WITH_PARENT"):
+        threading.Thread(target=_exit_with_parent, args=(server,), daemon=True).start()
+    try:
+        server.run(sockets=[sock])
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        watcher.stop()
+    return 0
 
 
 if __name__ == "__main__":
-    config = load_config()
-
-    # Start the watchdog observer (blocks on observer.join at the bottom).
-    watcher = FileWatcher()
-    watcher.start()
-
-    # Run the API in a daemon thread so it exits when the main process exits.
-    api_thread = threading.Thread(
-        target=run_api,
-        args=(config.get("api_host", "127.0.0.1"), config.get("api_port", 8000)),
-        daemon=True,
-    )
-    api_thread.start()
-
-    print(f"OmniSort AI running — watching {watcher.folder_path}")
-    print(f"API at http://{config.get('api_host', '127.0.0.1')}:{config.get('api_port', 8000)}")
-
-    try:
-        # Block the main thread until the user presses Ctrl-C.
-        watcher.observer.join()
-    except KeyboardInterrupt:
-        watcher.stop()
-        print("Stopped.")
+    import multiprocessing
+    multiprocessing.freeze_support()
+    sys.exit(main())
