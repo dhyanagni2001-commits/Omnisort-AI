@@ -206,7 +206,7 @@ class OllamaEngine:
         finally:
             conn.close()
 
-    def chat(self, messages, schema, timeout=120, temperature=0):
+    def chat(self, messages, schema, timeout=120, temperature=0, max_tokens=160):
         """One schema-constrained reply. Raises ModelUnavailable or EngineError."""
         if not self.model_ready():
             raise ModelUnavailable("The AI model is not downloaded")
@@ -220,7 +220,7 @@ class OllamaEngine:
                 "stream": False,
                 "think": False,
                 "keep_alive": f"{int(self.idle_seconds)}s",
-                "options": {"temperature": temperature, "num_ctx": 4096, "num_predict": 160},
+                "options": {"temperature": temperature, "num_ctx": 4096, "num_predict": max_tokens},
             }, timeout)
             return reply["message"]["content"]
         except KeyError as e:

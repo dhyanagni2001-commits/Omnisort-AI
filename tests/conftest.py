@@ -24,7 +24,7 @@ class FakeEngine:
         return {"subject": "because", "ideal_folder": folder, "existing_folder": "none",
                 "sensitive": False, "unsure": False, **extra}
 
-    def chat(self, messages, schema, timeout=120, temperature=0):
+    def chat(self, messages, schema, timeout=120, temperature=0, max_tokens=160):
         if not self.ready:
             raise ModelUnavailable("not downloaded")
         prompt = messages[-1]["content"]
