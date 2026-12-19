@@ -12,7 +12,7 @@ const ROUTES = [
   /^POST \/api\/(pause|resume|undo|model\/download|model\/cancel)$/,
   /^POST \/api\/preview\/(start|stop|apply)$/,
   /^POST \/api\/review\/(resolve|dismiss|retry)$/,
-  /^POST \/api\/files\/\d+\/folder$/,
+  /^POST \/api\/files\/\d+\/(folder|name)$/,
 ];
 
 let window = null;

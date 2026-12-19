@@ -84,6 +84,14 @@ async function loadFolderNames() {
 
 const nameCell = (name, detail, path) => el("td.name", { title: path || name }, el("b", {}, name), el("small", {}, detail || ""));
 
+// A name that reads as text until it is pointed at. `was` is the old name when it has changed.
+function editableName(name, was, detail, path, onchange) {
+  const input = el("input.plain", { type: "text", value: name, maxLength: 255, spellcheck: false, "aria-label": `Name of ${name}`,
+    onchange: (event) => onchange(event, input),
+    onkeydown: (event) => { if (event.key === "Enter") event.currentTarget.blur(); } });
+  return el("td.name", { title: path || name }, input, el("small", {}, [was !== name && `Was ${was}`, detail].filter(Boolean).join(" · ")));
+}
+
 // ── model ──────────────────────────────────────────────────────────────────
 
 const download = () => act(() => api("POST", "/api/model/download"));
@@ -167,7 +175,7 @@ async function setupPreview() {
   await loadFolderNames();
   const groups = new Map();
   for (const item of preview.items) {
-    const edit = previewEdits.get(item.path) || { include: Boolean(item.folder) && item.state === "ready", folder: item.folder || "" };
+    const edit = previewEdits.get(item.path) || { include: Boolean(item.folder) && item.state === "ready", folder: item.folder || "", name: item.new_name || item.filename };
     previewEdits.set(item.path, edit);
     const key = item.state === "ready" ? item.folder : item.state === "waiting_ai" ? "Waiting for the AI model" : "You decide";
     groups.set(key, [...(groups.get(key) || []), { item, edit }]);
@@ -176,9 +184,10 @@ async function setupPreview() {
   const order = { review: 0, ready: 1, waiting_ai: 2 };
   const sorted = [...groups].sort(([, a], [, b]) => order[a[0].item.state] - order[b[0].item.state]);
   const go = el("button.default", { onclick: act(async () => {
-    const items = preview.items.map((i) => ({ path: i.path, edit: previewEdits.get(i.path), state: i.state }))
+    const items = preview.items.map((i) => ({ path: i.path, edit: previewEdits.get(i.path), state: i.state, suggested: i.new_name || i.filename }))
       .filter(({ edit, state }) => (edit.include && edit.folder.trim()) || state === "waiting_ai")
-      .map(({ path, edit }) => ({ path, folder: edit.include && edit.folder.trim() ? edit.folder.trim() : null }));
+      .map(({ path, edit, suggested }) => ({ path, folder: edit.include && edit.folder.trim() ? edit.folder.trim() : null,
+        name: edit.name === suggested ? null : edit.name }));
     const result = await api("POST", "/api/preview/apply", { items });
     previewEdits = new Map();
     setupStep = null;
@@ -196,7 +205,9 @@ async function setupPreview() {
     const set = (include) => { edit.include = include; box.checked = include; line.className = include ? "" : "off"; update(); };
     const box = el("input", { type: "checkbox", checked: edit.include, "aria-label": `Move ${item.filename}`, onchange: () => set(box.checked) });
     const folder = folderInput(edit.folder, () => { edit.folder = folder.value; set(Boolean(folder.value.trim())); }, `Folder for ${item.filename}`, true);
-    line.append(el("td.check", {}, box), el("td.icon", {}, fileIcon(item.path)), nameCell(item.filename, item.state === "waiting_ai" ? "" : item.reason, item.path), el("td.where", {}, folder));
+    line.append(el("td.check", {}, box), el("td.icon", {}, fileIcon(item.path)), item.state === "ready"
+      ? editableName(edit.name, item.filename, item.reason, item.path, (_, input) => { edit.name = input.value = input.value.trim() || item.filename; })
+      : nameCell(item.filename, item.state === "waiting_ai" ? "" : item.reason, item.path), el("td.where", {}, folder));
     return line;
   };
   $("setup").replaceChildren(
@@ -244,8 +255,15 @@ function fileRow(file) {
     await api("POST", `/api/files/${file.id}/folder`, { folder: name });
     await route();
   }), `Folder for ${file.filename}`, true);
+  const was = file.original_path.split("/").pop();
+  const rename = act(async (event) => {
+    const name = event.currentTarget.value.trim();
+    if (name && name !== file.filename) await api("POST", `/api/files/${file.id}/name`, { name });
+    await route();
+  });
   return el(undone ? "tr.off" : "tr", {},
-    el("td.icon", {}, fileIcon(file.destination_path)), nameCell(file.filename, file.reason, file.destination_path),
+    el("td.icon", {}, fileIcon(file.destination_path)),
+    undone ? nameCell(file.filename, file.reason, file.destination_path) : editableName(file.filename, was, file.reason, file.destination_path, rename),
     el("td.where", {}, undone ? "Put back" : folder),
     el("td.do", {}, !undone && [
       el("button.quiet", { onclick: act(() => window.omnisort.reveal(file.id)) }, "Reveal"),
@@ -302,6 +320,7 @@ async function renderSettings() {
     [["auto", "Automatic"], ["qwen3.5:4b-q4_K_M", "Qwen 3.5 4B, 3.3 GB"], ["qwen3.5:2b-q4_K_M", "Qwen 3.5 2B, 1.9 GB"]]
       .map(([value, label]) => el("option", { value, selected: value === settings.model }, label)));
   const login = el("input", { type: "checkbox", checked: atLogin, onchange: act(() => window.omnisort.loginItem(login.checked)) });
+  const naming = el("input", { type: "checkbox", checked: settings.rename_unclear, onchange: act(() => save({ rename_unclear: naming.checked })) });
   const on = new Set(settings.sensitive_route_types);
 
   $("tools").replaceChildren();
@@ -332,7 +351,9 @@ async function renderSettings() {
       return el("label", {}, box, label);
     })),
     el("h2", {}, "General"),
-    el("div.box", {}, el("div", {}, el("span.text", {}, "AI model"), model), el("label", {}, el("span.text", {}, "Open at login"), login))));
+    el("div.box", {}, el("div", {}, el("span.text", {}, "AI model"), model),
+      el("label", { title: "For example, scan_0042.pdf. Sensitive files keep their names." }, el("span.text", {}, "Rename files with unclear names"), naming),
+      el("label", {}, el("span.text", {}, "Open at login"), login))));
 }
 
 // ── shell ──────────────────────────────────────────────────────────────────
