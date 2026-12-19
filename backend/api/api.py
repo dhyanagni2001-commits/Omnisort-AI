@@ -39,6 +39,7 @@ def _allowed(headers):
 class PreviewChoice(BaseModel):
     path: str
     folder: str | None = None
+    name: str | None = Field(default=None, max_length=255)
 
 
 class PreviewApply(BaseModel):
@@ -58,6 +59,10 @@ class FolderOnly(BaseModel):
     folder: str
 
 
+class NameOnly(BaseModel):
+    name: str = Field(max_length=255)
+
+
 class UndoRequest(BaseModel):
     file_ids: list[int] = []
     batch_id: str | None = None
@@ -69,6 +74,7 @@ class SettingsUpdate(BaseModel):
     output_folder: str | None = None
     instructions: list[Annotated[str, Field(max_length=300)]] | None = Field(default=None, max_length=30)
     sensitive_route_types: list[str] | None = None
+    rename_unclear: bool | None = None
     model: str | None = None
 
 
@@ -177,6 +183,7 @@ def create_app(watcher):
     def describe(row):
         a = row["analysis"]
         return {"path": row["path"], "filename": a["filename"], "folder": row["folder"],
+                "new_name": a.get("new_name"),
                 "reason": row["reason"], "state": a["state"], "file_size": a.get("file_size"),
                 "is_sensitive": a.get("is_sensitive", False), "is_duplicate": a.get("is_duplicate", False)}
 
@@ -223,6 +230,13 @@ def create_app(watcher):
         if not db.get_file(file_id):
             raise HTTPException(404, "File not found")
         watcher.change_folder(file_id, body.folder)
+        return {"ok": True}
+
+    @app.post("/api/files/{file_id}/name")
+    def rename(file_id: int, body: NameOnly):
+        if not db.get_file(file_id):
+            raise HTTPException(404, "File not found")
+        watcher.rename(file_id, body.name)
         return {"ok": True}
 
     @app.get("/api/batches")
