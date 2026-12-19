@@ -1,46 +1,160 @@
-# Moves files to their correct subfolder inside the output directory.
-# Routing priority (read from metadata flags set by PolicyEngine):
-#   Sensitive > Duplicates > category name
+# Moves files. Every move is journaled in the database first, never overwrites anything,
+# and can be undone. An interrupted move is repaired at the next start.
 
+import json
 import os
 import shutil
+import threading
+import uuid
+
+from backend.database import db
+
+PARTIAL_SUFFIX = ".omnisort-partial"
 
 
 class FileOrganizer:
-    """Handles the physical file move and collision-safe naming."""
+    """Sorts, refiles and restores files."""
 
-    def __init__(self, output_folder=None):
-        self.output_folder = output_folder or os.path.expanduser("~/Downloads/OmniSort")
+    def __init__(self, output_folder=None, logger=None):
+        self.output_folder = os.path.abspath(os.path.expanduser(output_folder or "~/Downloads/OmniSort"))
+        self.logger = logger
+        # Choosing a free name and moving must be one step, or two files with the same name
+        # could overwrite each other.
+        self._lock = threading.RLock()
 
-    def organize_file(self, file_path, metadata):
-        """
-        Select the destination subfolder, create it if needed, generate a unique
-        filename to avoid overwriting existing files, and move the file.
-        Returns the absolute destination path.
-        """
-        # Sensitive always wins over Duplicates, which wins over the category.
-        if metadata.get("is_sensitive"):
-            subfolder = "Sensitive"
-        elif metadata.get("is_duplicate"):
-            subfolder = "Duplicates"
-        else:
-            subfolder = metadata.get("category", "Other")
+    def contains(self, path):
+        """True if path is inside the output folder."""
+        path = os.path.abspath(path)
+        return path == self.output_folder or path.startswith(self.output_folder + os.sep)
 
-        dest_folder = os.path.join(self.output_folder, subfolder)
-        os.makedirs(dest_folder, exist_ok=True)
+    def sort(self, src, folder, record, batch_id=None):
+        """Move a new file into its folder and record it. Returns (file_id, destination)."""
+        with self._lock:
+            dest = self._destination(folder, os.path.basename(src))
+            record = {**record, "original_path": src, "destination_path": dest, "category": folder,
+                      "filename": os.path.basename(src)}
+            move_id = db.begin_move(batch_id or f"auto-{uuid.uuid4().hex}", "sort", src, dest, record=record)
+            self._move(move_id, src, dest)
+            return db.finish_sort(move_id, record), dest
 
-        dest_path = self._unique_path(dest_folder, os.path.basename(file_path))
-        shutil.move(file_path, dest_path)
-        return dest_path
-
-    def _unique_path(self, folder, filename):
-        # If the target path is free, use it directly. Otherwise append _1, _2, … until free.
-        dest = os.path.join(folder, filename)
-        if not os.path.exists(dest):
+    def refile(self, file_id, folder, is_sensitive=False):
+        """Move an already sorted file to a different folder."""
+        with self._lock:
+            row = self._sorted_file(file_id)
+            src = row["destination_path"]
+            dest = self._destination(folder, os.path.basename(src), current=src)
+            if dest != src:
+                move_id = db.begin_move(f"refile-{uuid.uuid4().hex}", "refile", src, dest, file_id,
+                                        {"folder": folder, "is_sensitive": bool(is_sensitive)})
+                self._move(move_id, src, dest)
+                db.finish_refile(move_id, file_id, dest, folder, is_sensitive)
+                self._remove_if_empty(os.path.dirname(src))
             return dest
+
+    def undo(self, file_id):
+        """Put a file back where it came from. A taken name gets a number added."""
+        with self._lock:
+            row = self._sorted_file(file_id)
+            src, original = row["destination_path"], row["original_path"]
+            os.makedirs(os.path.dirname(original), exist_ok=True)
+            dest = self._unique_path(os.path.dirname(original), os.path.basename(original))
+            # Listed first, so the watcher does not sort the restored file again.
+            db.ignore_files([(dest, os.stat(src).st_ino)])
+            move_id = db.begin_move(f"undo-{uuid.uuid4().hex}", "undo", src, dest, file_id)
+            try:
+                self._move(move_id, src, dest)
+            except OSError:
+                db.unignore(dest)
+                raise
+            db.ignore_files([(dest, os.stat(dest).st_ino)])
+            db.finish_undo(move_id, file_id, dest)
+            self._remove_if_empty(os.path.dirname(src))
+            return dest
+
+    def reconcile(self):
+        """Finish or cancel moves that were interrupted by a crash or power loss."""
+        with self._lock:
+            for move in db.pending_moves():
+                src, dest = move["src"], move["dest"]
+                partial = dest + PARTIAL_SUFFIX
+                if os.path.lexists(partial):
+                    if os.path.lexists(src):
+                        os.remove(partial)      # Unfinished copy; the original is intact.
+                    elif not os.path.lexists(dest):
+                        os.rename(partial, dest)
+                if os.path.lexists(src) or not os.path.lexists(dest):
+                    db.set_move_status(move["id"], "failed")
+                    continue
+                record = json.loads(move["record"]) if move["record"] else {}
+                if move["kind"] == "sort":
+                    db.finish_sort(move["id"], record)
+                elif move["kind"] == "refile":
+                    db.finish_refile(move["id"], move["file_id"], dest, record["folder"], record["is_sensitive"])
+                else:
+                    db.ignore_files([(dest, os.stat(dest).st_ino)])
+                    db.finish_undo(move["id"], move["file_id"], dest)
+                if self.logger:
+                    self.logger.warn(f"Repaired an interrupted move: {os.path.basename(dest)}")
+
+    # ── helpers ──────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _sorted_file(file_id):
+        row = db.get_file(file_id)
+        if not row or (row["status"] or "sorted") != "sorted":
+            raise LookupError("This file is not in the sorted list")
+        if not row["destination_path"] or not os.path.isfile(row["destination_path"]):
+            raise FileNotFoundError("The file was moved or deleted outside OmniSort")
+        return row
+
+    def _destination(self, folder, filename, current=None):
+        if not folder or folder in (".", "..") or os.path.basename(folder) != folder:
+            raise ValueError("Invalid folder name")
+        target = os.path.join(self.output_folder, folder)
+        os.makedirs(target, exist_ok=True)
+        # A symlink here could lead outside the output folder.
+        if not self.contains(os.path.realpath(target)) and \
+                os.path.realpath(target) != os.path.join(os.path.realpath(self.output_folder), folder):
+            raise ValueError("The folder points outside the output folder")
+        if current and os.path.realpath(os.path.dirname(current)) == os.path.realpath(target):
+            return current
+        return self._unique_path(target, filename)
+
+    @staticmethod
+    def _unique_path(folder, filename):
+        dest = os.path.join(folder, filename)
         name, ext = os.path.splitext(filename)
         counter = 1
-        while os.path.exists(dest):
+        while os.path.lexists(dest):
             dest = os.path.join(folder, f"{name}_{counter}{ext}")
             counter += 1
         return dest
+
+    def _move(self, move_id, src, dest):
+        try:
+            if os.stat(src).st_dev == os.stat(os.path.dirname(dest)).st_dev:
+                os.rename(src, dest)
+            else:
+                # Different disk: copy under a temporary name, flush, then remove the original.
+                partial = dest + PARTIAL_SUFFIX
+                shutil.copy2(src, partial)
+                with open(partial, "rb") as f:
+                    os.fsync(f.fileno())
+                if os.path.getsize(partial) != os.path.getsize(src):
+                    raise OSError("The copy is incomplete")
+                os.rename(partial, dest)
+                os.remove(src)
+        except OSError:
+            if not os.path.lexists(dest):
+                db.set_move_status(move_id, "failed")
+                if os.path.lexists(dest + PARTIAL_SUFFIX):
+                    os.remove(dest + PARTIAL_SUFFIX)
+            raise
+
+    def _remove_if_empty(self, folder):
+        # rmdir refuses to delete a folder that still has anything in it.
+        if folder != self.output_folder and self.contains(folder):
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass

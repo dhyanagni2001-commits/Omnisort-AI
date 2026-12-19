@@ -1,405 +1,682 @@
-# Core orchestrator — watches folders, runs the classification pipeline for every new file.
+# Core orchestrator. Watches folders and runs every new file through two separate steps:
+#   analyse()  reads the file and decides where it belongs, changing nothing on disk
+#   apply()    moves it
+# The first-run preview uses analyse() alone and waits for the user's approval.
 
-import os
-import time
-import json
-import queue
 import fcntl
+import json
+import os
+import stat
 import threading
-import yaml
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
-from watchdog.observers import Observer
-from watchdog.events import FileSystemEventHandler
 
-from backend.classifier.image_classifier import ImageClassifier, classify_document
+from watchdog.events import FileSystemEventHandler
+from watchdog.observers import Observer
+
+from backend.ai.engine import EngineError, ModelUnavailable, OllamaEngine
+from backend.classifier.folder_chooser import FolderChooser, clean_folder_name
+from backend.classifier.image_classifier import ImageClassifier
 from backend.classifier.llm_classifier import LLMClassifier
-from backend.classifier.ml_classifier import MLClassifier
-from backend.rules.rules_engine import RulesEngine
-from backend.ocr.ocr_extractor import OCRExtractor
-from backend.processor.pdf_process import PDFProcessor
-from backend.processor.doc_process import DocxProcessor
-from backend.processor.text_process import TextProcessor
-from backend.sensitive_detection.sensitive import SensitiveDetector
-from backend.duplicate_detection.duplicate_detector import DuplicateDetector
-from backend.policy_engine.policy_engine import PolicyEngine
-from backend.organizer.file_organizer import FileOrganizer
+from backend.config.settings import data_dir, load_settings, save_settings
 from backend.database import db
+from backend.duplicate_detection.duplicate_detector import DuplicateDetector
+from backend.embeddings.embedding import embed_text
+from backend.events import events
 from backend.logger.logger import Logger
 from backend.metrics.metrics import metrics
-from backend.embeddings.embedding import embed_text
+from backend.ocr.ocr_extractor import OCRExtractor
+from backend.organizer.file_organizer import PARTIAL_SUFFIX, FileOrganizer
+from backend.policy_engine.policy_engine import PolicyEngine
+from backend.processor.doc_process import DocxProcessor
+from backend.processor.pdf_process import PDFProcessor
+from backend.processor.text_process import TextProcessor
+from backend.sensitive_detection.sensitive import CONTACT_TYPES, SensitiveDetector
 
-# Maps a type key to the set of extensions that belong to it.
 SUPPORTED_EXTENSIONS = {
-    "image":   {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"},
-    "pdf":     {".pdf"},
-    "docx":    {".docx", ".doc"},
-    "text":    {".txt", ".csv", ".md"},
-    "video":   {".mp4", ".mov", ".avi", ".mkv", ".m4v"},
-    "audio":   {".mp3", ".wav", ".aac", ".flac", ".m4a"},
-    "archive": {".zip", ".rar", ".tar", ".gz", ".7z"},
+    "image":        {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".tif", ".tiff", ".bmp"},
+    "pdf":          {".pdf"},
+    "document":     {".docx", ".doc", ".rtf"},
+    "presentation": {".pptx"},
+    "spreadsheet":  {".xlsx"},
+    "text":         {".txt", ".csv", ".tsv", ".md", ".html", ".htm", ".epub", ".json", ".xml", ".yaml", ".yml",
+                     ".py", ".ipynb", ".js", ".ts", ".java", ".c", ".cpp", ".h", ".go", ".rs", ".rb", ".sh",
+                     ".sql", ".css", ".tex", ".srt", ".ics", ".eml", ".log", ".env", ".pem", ".key"},
+    "video":        {".mp4", ".mov", ".avi", ".mkv", ".m4v", ".webm"},
+    "audio":        {".mp3", ".wav", ".aac", ".flac", ".m4a", ".ogg", ".aiff"},
+    "archive":      {".zip", ".rar", ".tar", ".gz", ".7z", ".bz2", ".xz", ".tgz"},
+    "installer":    {".dmg", ".pkg", ".iso", ".exe", ".msi", ".deb", ".apk"},
+    "font":         {".ttf", ".otf", ".woff", ".woff2"},
 }
+MEDIA_FOLDERS = {"video": "Videos", "audio": "Audio", "archive": "Archives",
+                 "installer": "Installers", "font": "Fonts"}
 
-# Files with these extensions are browser download temps — never stable enough to process.
-SKIP_SUFFIXES = {".crdownload", ".part", ".tmp", ".download", ".!ut"}
+SENSITIVE_NAMES = {"ssn": "Social Security number", "pan": "PAN", "aadhaar": "Aadhaar number", "iban": "IBAN",
+                   "visa": "travel visa", "pin_or_password": "PIN or password",
+                   "secret_key": "private key or token", "national_id": "national ID"}
 
-# Shared queue: _process_file puts events here; the WebSocket endpoint drains it.
-event_queue = queue.Queue()
+# Browser and copy temporaries are never complete files.
+SKIP_SUFFIXES = {".crdownload", ".part", ".tmp", ".download", ".!ut", ".partial", ".opdownload",
+                 PARTIAL_SUFFIX}
+SF_DATALESS = 0x40000000    # macOS flag for iCloud files that are not downloaded
+MIN_IMAGE_TEXT = 40         # Fewer characters than this are treated as a plain photo
+QUIET_SECONDS = 3
+RESCAN_SECONDS = 600
 
-# Holds the open file descriptor for the process lock so the OS keeps it alive.
 _lock_fd = None
 
 
-def _load_config():
-    # Merge settings.yaml with optional Docker environment variable overrides.
-    config_path = os.path.join(os.path.dirname(__file__), "../../configs/settings.yaml")
-    with open(os.path.abspath(config_path)) as f:
-        config = yaml.safe_load(f)
-    if os.environ.get("OMNISORT_WATCH_FOLDER"):
-        config["watch_folders"] = [os.environ["OMNISORT_WATCH_FOLDER"]]
-    if os.environ.get("OMNISORT_OUTPUT_FOLDER"):
-        config["output_folder"] = os.environ["OMNISORT_OUTPUT_FOLDER"]
-    return config
-
-
 def _acquire_lock():
-    # fcntl non-blocking exclusive lock on a pid file prevents two instances running at once.
+    """Allow one running instance per data folder."""
     global _lock_fd
-    _lock_fd = open("/tmp/omnisort.lock", "w")
+    _lock_fd = open(os.path.join(data_dir(), "omnisort.lock"), "w")
     try:
         fcntl.flock(_lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return True
-    except IOError:
+    except OSError:
+        _lock_fd.close()
+        _lock_fd = None
         return False
 
 
 def _should_skip(file_path):
-    # Reject browser temp files (.crdownload, .part …) and macOS metadata (. prefix).
+    """Temporary downloads, hidden files and Office lock files."""
     name = os.path.basename(file_path)
-    _, ext = os.path.splitext(name)
-    if ext.lower() in SKIP_SUFFIXES:
-        return True
-    # Covers .DS_Store, .com.brave.Browser.*, .com.google.Chrome.* etc.
-    if name.startswith(".com.") or name.startswith("."):
-        return True
-    return False
+    return (os.path.splitext(name)[1].lower() in SKIP_SUFFIXES
+            or name.startswith((".", "~$")) or name == "Icon\r")
+
+
+def _regular_file(file_path):
+    """Stat result for a real, locally present file; None for links, folders and iCloud stubs."""
+    try:
+        info = os.lstat(file_path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or getattr(info, "st_flags", 0) & SF_DATALESS:
+        return None
+    return info
+
+
+class _Handler(FileSystemEventHandler):
+    def __init__(self, watcher):
+        self.on_created = watcher.on_created
+        self.on_moved = watcher.on_moved
 
 
 class FileWatcher:
-    """Watches one or more folders and runs the full pipeline for every incoming file."""
+    """Owns the pipeline, the folder observer, the preview job and all user actions."""
 
-    def __init__(self, folder_path=None):
-        self.config = _load_config()
-
-        # Resolve watch folders: CLI arg > watch_folders list > legacy watch_folder key.
-        if folder_path:
-            self.watch_folders = [os.path.expanduser(folder_path)]
-        elif "watch_folders" in self.config:
-            self.watch_folders = [os.path.expanduser(f) for f in self.config["watch_folders"]]
-        else:
-            self.watch_folders = [os.path.expanduser(self.config["watch_folder"])]
-
-        # Kept for backward compatibility with callers that read .folder_path.
-        self.folder_path = self.watch_folders[0]
-        self.timeout = self.config.get("file_ready_timeout", 30)
-
-        # _processing tracks in-flight paths so concurrent watchdog events for the
-        # same file don't trigger the pipeline twice.
-        self._processing = set()
+    def __init__(self, settings=None, engine=None):
+        self.logger = Logger()
+        db.init_db()
+        self.ocr_extractor = None
+        self.engine = engine or OllamaEngine(on_change=self._model_changed)
+        self._submitted = set()
         self._lock = threading.Lock()
+        self._settings_lock = threading.RLock()
+        # A fixed set of locks: identical files always share one, and memory does not grow.
+        self._hash_locks = [threading.Lock() for _ in range(64)]
+        self._executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sort")
+        self._observer = None
+        self._stopping = threading.Event()
+        self._preview = {"active": False, "done": 0, "total": 0}
+        self._preview_stop = threading.Event()
+        self._preview_thread = None
 
-        # Bounded pool prevents a mass file-drop from spawning unbounded threads.
-        self._executor = ThreadPoolExecutor(max_workers=4)
-
-        # Per-hash locks make the duplicate-check + move + DB-write sequence atomic,
-        # so two identical files processed simultaneously can't both slip past the
-        # duplicate check before either has written to the database.
-        self._hash_locks: dict = {}
-        self._hash_locks_lock = threading.Lock()
-
-        # Wire watchdog callbacks to our methods.
-        self.event_handler = FileSystemEventHandler()
-        self.event_handler.on_created = self.on_created
-        self.event_handler.on_moved = self.on_moved
-        self.observer = Observer()
-
-        # Instantiate all pipeline components.
-        self.image_classifier   = ImageClassifier()
-        self.llm_classifier     = LLMClassifier()
-        self.ml_classifier      = MLClassifier()
-        self.rules_engine       = RulesEngine(self.config.get("custom_rules", []))
-        self.ocr_extractor      = OCRExtractor(self.config.get("tesseract_path", "/usr/local/bin/tesseract"))
-        self.pdf_processor      = PDFProcessor()
-        self.docx_processor     = DocxProcessor()
-        self.text_processor     = TextProcessor()
+        self.image_classifier = ImageClassifier()
+        self.docx_processor = DocxProcessor()
+        self.text_processor = TextProcessor()
         self.sensitive_detector = SensitiveDetector()
         self.duplicate_detector = DuplicateDetector()
-        self.policy_engine      = PolicyEngine()
-        self.file_organizer     = FileOrganizer(os.path.expanduser(self.config["output_folder"]))
-        self.logger             = Logger(self.config.get("log_file", "omnisort.log"))
+        self.configure(settings or load_settings())
+        self.file_organizer.reconcile()
 
-        db.init_db()
+    def configure(self, settings):
+        """Build the parts that depend on settings."""
+        self.config = settings
+        self.watch_folders = [os.path.abspath(os.path.expanduser(f)) for f in settings["watch_folders"]]
+        self.timeout = settings["file_ready_timeout"]
+        self.engine.set_model(settings["model"])
+        self.ocr_extractor = self.ocr_extractor or OCRExtractor(settings["tesseract_path"] or None)
+        self.pdf_processor = PDFProcessor(self.ocr_extractor, settings["ocr_max_pages"])
+        self.policy_engine = PolicyEngine(settings["sensitive_route_types"])
+        self.file_organizer = FileOrganizer(settings["output_folder"], self.logger)
+        self.folder_chooser = FolderChooser(
+            LLMClassifier(self.engine), self.file_organizer.output_folder, settings["instructions"])
+
+    # ── lifecycle ────────────────────────────────────────────────────────────
+
+    @property
+    def running(self):
+        return self._observer is not None
 
     def start(self):
         if not _acquire_lock():
             raise RuntimeError("Another OmniSort instance is already running.")
-
-        for folder in self.watch_folders:
-            if os.path.isdir(folder):
-                self.observer.schedule(self.event_handler, folder, recursive=False)
-                self.logger.log(f"Watching {folder}")
-            else:
-                self.logger.log(f"Skipping (not found): {folder}")
-
-        self.observer.start()
-        # Process files that already exist before the watcher started.
-        threading.Thread(target=self._scan_existing, daemon=True).start()
+        # An unfinished preview from an earlier run is out of date.
+        db.clear_pending("preview")
+        if self.config["setup_complete"] and not self.config["paused"]:
+            self._start_watching()
 
     def stop(self):
-        self.observer.stop()
-        self.observer.join()
-        # wait=False lets already-running tasks finish without blocking shutdown.
-        self._executor.shutdown(wait=False)
-        self.logger.log("Stopped watching")
+        self._stopping.set()
+        self._preview_stop.set()
+        self._stop_watching()
+        self._executor.shutdown(wait=True, cancel_futures=True)
+        if self._preview_thread:
+            self._preview_thread.join(timeout=30)
+        self.engine.stop()
+        self.logger.log("Stopped")
 
-    def _get_hash_lock(self, file_hash: str) -> threading.Lock:
-        # Create the lock on first access; use _hash_locks_lock to guard the dict itself.
-        with self._hash_locks_lock:
-            if file_hash not in self._hash_locks:
-                self._hash_locks[file_hash] = threading.Lock()
-            return self._hash_locks[file_hash]
+    def _start_watching(self):
+        if self._observer:
+            return
+        observer = Observer()
+        handler = _Handler(self)
+        for folder in self.watch_folders:
+            try:
+                # Listing the folder also triggers the macOS permission prompt.
+                os.listdir(folder)
+                observer.schedule(handler, folder, recursive=False)
+                self.logger.log(f"Watching {folder}")
+            except OSError as e:
+                self.logger.error(f"Cannot watch {folder}: {e}")
+                events.publish({"type": "error", "filename": folder, "error": "Cannot open this folder"})
+        observer.start()
+        self._observer = observer
+        self._rescan_stop = threading.Event()
+        threading.Thread(target=self._rescan, args=(self._rescan_stop,), daemon=True).start()
+
+    def _rescan(self, stop):
+        """
+        Pick up files that arrived while the app was closed or paused. Repeats now and then, because
+        a file can be missed if the Mac sleeps while it is being checked. Only lists the folders.
+        """
+        while True:
+            self._scan_existing()
+            if stop.wait(RESCAN_SECONDS):
+                return
+
+    def _stop_watching(self):
+        observer, self._observer = self._observer, None
+        if observer:
+            self._rescan_stop.set()
+            observer.stop()
+            observer.join(timeout=5)
+
+    def set_paused(self, paused):
+        with self._settings_lock:
+            self.config = {**self.config, **{"paused": paused}}
+            save_settings({"paused": paused})
+            if paused:
+                self._stop_watching()
+            elif self.config["setup_complete"]:
+                self._start_watching()
+        events.publish({"type": "status"})
+
+    def update_settings(self, changes):
+        """Save and apply settings. Existing files in newly added folders are left alone."""
+        with self._settings_lock:
+            before = set(self.watch_folders)
+            self._stop_watching()
+            self.configure(save_settings(changes))
+            if self.config["setup_complete"]:
+                added = [f for f in self.watch_folders if f not in before]
+                self._ignore_existing(added)
+                if not self.config["paused"]:
+                    self._start_watching()
+        events.publish({"type": "status"})
+
+    def _model_changed(self):
+        events.publish({"type": "model", **self.engine.status()})
+
+    # ── finding files ────────────────────────────────────────────────────────
+
+    def _list_files(self, folders):
+        for folder in folders:
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError as e:
+                self.logger.error(f"Cannot read {folder}: {e}")
+                continue
+            for name in names:
+                path = os.path.join(folder, name)
+                if not _should_skip(path) and not self.file_organizer.contains(path) and _regular_file(path):
+                    yield path
 
     def _scan_existing(self):
-        # 1-second delay lets the watchdog observer settle before we walk the folder,
-        # avoiding a race where on_created fires for the same file we're already processing.
-        time.sleep(1)
-        output_folder = os.path.abspath(self.file_organizer.output_folder)
-        for folder in self.watch_folders:
-            if not os.path.isdir(folder):
+        parked = {r["path"]: r for r in db.get_pending(("review", "waiting_ai"))}
+        model_ready = self.engine.model_ready()
+        for path in self._list_files(self.watch_folders):
+            if self._stopping.is_set() or not self.running:
+                return
+            row = parked.get(path)
+            # Do not spend OCR and model time again on files already parked and unchanged.
+            if row and os.path.getmtime(path) * 1e9 - row["analysis"].get("mtime_ns", 0) < 1e6 \
+                    and (row["state"] == "review" or not model_ready):
                 continue
-            for name in os.listdir(folder):
-                file_path = os.path.join(folder, name)
-                if not os.path.isfile(file_path):
-                    continue
-                if _should_skip(file_path):
-                    continue
-                # Skip files that are already inside the output tree.
-                if os.path.abspath(file_path).startswith(output_folder):
-                    continue
-                self.logger.log(f"Startup scan: {name}")
-                self._process_file(file_path)
+            self._submit(path)
 
-    def on_moved(self, event):
-        # AirDrop writes a .part temp then renames to the final extension — this callback
-        # catches that rename. on_created would miss AirDropped files entirely.
-        if event.is_directory or _should_skip(event.dest_path):
-            return
-        output_folder = os.path.abspath(self.file_organizer.output_folder)
-        if os.path.abspath(event.dest_path).startswith(output_folder):
-            return
-        self._executor.submit(self._process_file, event.dest_path)
+    def _ignore_existing(self, folders, keep=()):
+        keep = set(keep)
+        db.ignore_files([(p, os.lstat(p).st_ino) for p in self._list_files(folders) if p not in keep])
 
     def on_created(self, event):
-        # Handles normal file drops; AirDrop is handled by on_moved instead.
-        if event.is_directory or _should_skip(event.src_path):
-            return
-        output_folder = os.path.abspath(self.file_organizer.output_folder)
-        # Ignore events triggered by our own shutil.move calls into the output folder.
-        if os.path.abspath(event.src_path).startswith(output_folder):
-            return
-        self._executor.submit(self._process_file, event.src_path)
+        if not event.is_directory:
+            self._submit(event.src_path)
 
-    def _wait_for_file_ready(self, file_path):
-        # Poll until the file size stops changing across two consecutive reads.
-        # This handles browsers and download managers that write files incrementally.
-        start, last_size = time.time(), -1
-        while time.time() - start < self.timeout:
-            try:
-                size = os.path.getsize(file_path)
-            except OSError:
-                time.sleep(0.5)
-                continue
-            if size == last_size and size > 0:
+    def on_moved(self, event):
+        # AirDrop and browsers write a temporary file, then rename it to the final name.
+        if not event.is_directory and os.path.dirname(os.path.abspath(event.dest_path)) in self.watch_folders:
+            self._submit(event.dest_path)
+
+    def _submit(self, path):
+        """Queue a path once, however many file events arrive for it."""
+        path = os.path.abspath(path)
+        if _should_skip(path) or self.file_organizer.contains(path):
+            return
+        with self._lock:
+            if path in self._submitted:
+                return
+            self._submitted.add(path)
+        try:
+            self._executor.submit(self._run, path)
+        except RuntimeError:  # Shutting down.
+            with self._lock:
+                self._submitted.discard(path)
+
+    def _run(self, path):
+        try:
+            if self.running:
+                self._process_file(path)
+        except Exception as e:
+            self.logger.error(f"Unexpected error for {os.path.basename(path)}: {e}")
+        finally:
+            with self._lock:
+                self._submitted.discard(path)
+
+    def _wait_for_file_ready(self, path):
+        """True once the file has content and has stopped changing."""
+        deadline, last = time.monotonic() + self.timeout, None
+        while not self._stopping.is_set():
+            info = _regular_file(path)
+            if info is None:
+                return False
+            # Untouched for a while: no need to wait and compare.
+            if info.st_size and abs(time.time() - info.st_mtime) > QUIET_SECONDS:
                 return True
-            last_size = size
+            current = (info.st_size, info.st_mtime_ns)
+            if current == last and info.st_size:
+                return True
+            if time.monotonic() > deadline or (
+                    not info.st_size and time.time() - info.st_mtime > self.timeout):
+                return False
+            last = current
             time.sleep(0.5)
         return False
 
-    def _get_type(self, ext):
-        # Return the type key for a lowercased extension, or "other" if unrecognised.
-        for ftype, exts in SUPPORTED_EXTENSIONS.items():
-            if ext in exts:
-                return ftype
-        return "other"
+    @staticmethod
+    def _get_type(ext):
+        return next((kind for kind, exts in SUPPORTED_EXTENSIONS.items() if ext in exts), "other")
 
-    def _process_file(self, file_path):
-        """Run the full 15-step classification and routing pipeline for one file."""
-        real_path = os.path.abspath(file_path)
+    # ── step 1: analyse ──────────────────────────────────────────────────────
 
-        # Guard against multiple watchdog events for the same file (e.g. on_created
-        # fired during a slow copy that also triggers on_modified).
-        with self._lock:
-            if real_path in self._processing:
-                return
-            self._processing.add(real_path)
+    def _read(self, path, file_type):
+        """(text, title). Raises ValueError when the file is damaged or locked."""
+        if file_type == "pdf":
+            return self.pdf_processor.process(path)
+        if file_type in ("document", "presentation", "spreadsheet"):
+            return self.docx_processor.process(path)
+        if file_type == "text":
+            return self.text_processor.process(path)
+        return "", ""
 
-        try:
-            # Step 1 — wait until the file is fully written before reading it.
-            if not self._wait_for_file_ready(real_path):
-                self.logger.error(f"Timed out: {real_path}")
-                return
+    def analyse(self, path, file_hash=None):
+        """
+        Decide where a file belongs without touching it. Returns a dict whose `state` is
+        ready, waiting_ai or review. Cheap checks come first so most work can be skipped.
+        """
+        info = os.stat(path)
+        name = os.path.basename(path)
+        ext = os.path.splitext(name)[1].lower()
+        file_type = self._get_type(ext)
+        result = {
+            "path": path, "filename": name, "extension": ext, "file_type": file_type,
+            "file_size": info.st_size, "mtime_ns": info.st_mtime_ns, "state": "ready",
+            "folder": None, "reason": "", "sensitive_types": [], "is_sensitive": False,
+            "is_duplicate": False, "embedding": None,
+            "file_hash": file_hash or self.duplicate_detector.calculate_file_hash(path),
+        }
 
-            if not os.path.isfile(real_path):
-                return
+        # Same content as an earlier file: reuse that decision, with no OCR or model.
+        earlier, is_duplicate = self.duplicate_detector.find(result["file_hash"])
+        if earlier:
+            types = self._types(earlier["sensitive_types"])
+            sensitive = bool(earlier["is_sensitive"])
+            folder = "Sensitive" if sensitive else "Duplicates" if is_duplicate else earlier["category"]
+            result.update(folder=folder, sensitive_types=types, is_sensitive=sensitive,
+                          is_duplicate=is_duplicate, embedding=earlier["embedding"],
+                          reason=f"Same content as {earlier['filename']}" if is_duplicate
+                          else "Sorted the same way as before")
+            return result
 
-            _, ext = os.path.splitext(real_path)
-            ext = ext.lower()
-            file_type = self._get_type(ext)
+        # The filename alone can reveal enough to skip reading the file.
+        found = self.sensitive_detector.detect_in_filename(name)
+        if self.policy_engine.is_sensitive(found):
+            return self._mark_sensitive(result, found)
 
-            metadata = {"category": "Other", "text": ""}
+        if file_type in MEDIA_FOLDERS:
+            result.update(folder=MEDIA_FOLDERS[file_type], reason=f"{file_type.capitalize()} file")
+            return result
 
+        if file_type == "image":
+            kind = self.image_classifier.predict(path)
             try:
-                # Step 2 — check the filename itself for PII before opening the file.
-                # A file named "john_SSN_123456789.pdf" goes to Sensitive/ without being read.
-                filename_pii = self.sensitive_detector.detect_sensitive_info(
-                    os.path.basename(real_path)
-                )
-
-                # Step 3 — extract text using the appropriate processor for the file type.
-                if file_type == "image":
-                    metadata["category"] = self.image_classifier.predict(real_path)
-                    try:
-                        metadata["text"] = self.ocr_extractor.extract_text(real_path)
-                    except Exception:
-                        metrics.record_ocr_failure()
-
-                elif file_type == "pdf":
-                    text, pdf_meta = self.pdf_processor.process(real_path)
-                    # Step 4 — scanned PDFs have no text layer; fall back to OCR via PyMuPDF.
-                    if not text.strip():
-                        text = self.ocr_extractor.extract_text_from_pdf_page(real_path)
-                    metadata["text"] = text
-                    metadata.update({k: str(v) for k, v in (pdf_meta or {}).items()})
-
-                elif file_type == "docx":
-                    text, _ = self.docx_processor.process(real_path)
-                    metadata["text"] = text
-
-                elif file_type == "text":
-                    text = self.text_processor.process(real_path)
-                    metadata["text"] = text
-
-                elif file_type == "video":
-                    metadata["category"] = "Videos"
-
-                elif file_type == "audio":
-                    metadata["category"] = "Audio"
-
-                elif file_type == "archive":
-                    metadata["category"] = "Archives"
-
-                # Step 5 — check extracted text for PII and merge with filename PII.
-                # Both sources gate the same way: any match routes to Sensitive/ immediately.
-                text = metadata.get("text", "")
-                content_pii = self.sensitive_detector.detect_sensitive_info(text)
-                sensitive_info = {**filename_pii, **content_pii}
-                metadata["sensitive_info"] = sensitive_info
-
-                # Steps 6–9 run only for text-bearing file types.
-                if file_type in ("pdf", "docx", "text"):
-                    _clf_start = time.perf_counter()
-
-                    # Step 6 — custom rules: user-defined keyword → folder mappings.
-                    # Skipped entirely when PII was found (sensitive files never hit rules or LLM).
-                    rule_folder = (
-                        self.rules_engine.match(text, os.path.basename(real_path))
-                        if not sensitive_info else None
-                    )
-
-                    if rule_folder:
-                        category = rule_folder
-                    else:
-                        # Step 7 — keyword NLP: fast, on-device, zero cost.
-                        category = classify_document(text)
-
-                        if category == "Documents" and not sensitive_info:
-                            # Step 8 — DistilBERT zero-shot: catches Medical/Financial/Academic
-                            # that keywords miss. Runs locally, no API call. Returns None when
-                            # unavailable (Python 3.13 / no torch) so step 9 takes over.
-                            ml_result = self.ml_classifier.classify(text)
-                            if ml_result:
-                                category = ml_result
-
-                        if category == "Documents" and not sensitive_info:
-                            # Step 9 — LLM fallback: only reached when all local stages
-                            # returned "Documents". Sends first 2,000 chars to GPT-4o-mini.
-                            _llm_start = time.perf_counter()
-                            category = self.llm_classifier.classify(text)
-                            metrics.record_llm_call((time.perf_counter() - _llm_start) * 1000)
-
-                    metrics.record_classification((time.perf_counter() - _clf_start) * 1000)
-                    metadata["category"] = category
-
-                # Step 10 — SHA-256 hash for duplicate detection.
-                file_hash = self.duplicate_detector.calculate_file_hash(real_path)
-
-                # Steps 11–14 run under a per-hash lock so two threads processing identical
-                # files can't both pass is_duplicate()=False before either writes to the DB.
-                with self._get_hash_lock(file_hash):
-                    metadata["duplicate"] = self.duplicate_detector.is_duplicate(file_hash)
-                    metadata["file_hash"] = file_hash
-
-                    # Step 11 — policy engine sets is_sensitive and is_duplicate flags.
-                    self.policy_engine.apply_policies(real_path, metadata)
-
-                    # Step 12 — move the file to its destination folder.
-                    # The DB write happens after the move so a failed move never leaves a
-                    # phantom DB record pointing to a file that was never actually sorted.
-                    dest_path = self.file_organizer.organize_file(real_path, metadata)
-
-                    is_duplicate = bool(metadata.get("is_duplicate"))
-                    metrics.record_file_processed(is_duplicate=is_duplicate)
-
-                    # Step 13 — generate a 384-dim embedding for semantic search.
-                    # Returns [] gracefully when fastembed is unavailable; stored as NULL.
-                    embedding = embed_text(metadata.get("text", ""))
-
-                    record = {
-                        "filename":       os.path.basename(file_path),
-                        "original_path":  file_path,
-                        "destination_path": dest_path,
-                        "extension":      ext,
-                        "category":       metadata.get("category", "Other"),
-                        "file_size":      os.path.getsize(dest_path) if os.path.exists(dest_path) else 0,
-                        "file_hash":      file_hash,
-                        "is_duplicate":   1 if is_duplicate else 0,
-                        "is_sensitive":   1 if metadata.get("is_sensitive") else 0,
-                        "sensitive_types": metadata.get("sensitive_types", "[]"),
-                        "embedding":      json.dumps(embedding) if embedding else None,
-                    }
-
-                    # Step 14 — write to SQLite. Isolated so a DB failure doesn't cause
-                    # file loss; the file is already in its sorted destination at this point.
-                    try:
-                        db.insert_file(record)
-                    except Exception as db_err:
-                        self.logger.error(f"DB write failed for {record['filename']}: {db_err}")
-
-                # Step 15 — broadcast a real-time event to connected WebSocket clients.
-                event_queue.put({
-                    "type":         "file_processed",
-                    "filename":     record["filename"],
-                    "category":     record["category"],
-                    "is_duplicate": record["is_duplicate"],
-                    "is_sensitive": record["is_sensitive"],
-                })
-
-                self.logger.log(f"Sorted: {record['filename']} → {record['category']}")
-
+                text, title = self.ocr_extractor.extract_text(path), ""
             except Exception as e:
-                self.logger.error(f"Error processing {real_path}: {e}")
-                event_queue.put({"type": "error", "filename": os.path.basename(file_path), "error": str(e)})
+                metrics.record_ocr_failure()
+                self.logger.warn(f"Could not read text in {name}: {e}")
+                text, title = "", ""
+        else:
+            kind = None
+            try:
+                text, title = self._read(path, file_type)
+            except ValueError as e:
+                self.logger.warn(f"{name}: {e}")
+                result.update(state="review", reason="The file could not be read. It may be damaged or locked.")
+                return result
 
+        for key, count in self.sensitive_detector.detect_sensitive_info(f"{title or ''}\n{text}").items():
+            found[key] = found.get(key, 0) + count
+        result["sensitive_types"] = sorted(found)
+        if self.policy_engine.is_sensitive(found):
+            return self._mark_sensitive(result, found)
+
+        # Embedded once here; used for similar files, corrections and search.
+        vector = embed_text(" ".join(p for p in (name, title, " ".join(text[:4000].split())) if p))
+        result["embedding"] = db.pack_embedding(vector)
+
+        if kind and (kind == "Screenshots" or len(text) < MIN_IMAGE_TEXT):
+            result.update(folder=kind, reason="Screenshot" if kind == "Screenshots" else "Photo")
+            return result
+
+        started = time.perf_counter()
+        try:
+            answer = self.folder_chooser.choose(name, file_type, title, text, vector)
+        except ModelUnavailable:
+            result.update(state="waiting_ai", reason="Waiting for the AI model")
+            return result
+        except EngineError as e:
+            self.logger.error(f"AI failed for {name}: {e}")
+            result.update(state="review", reason="The AI could not decide. Choose a folder or try again.")
+            return result
+        elapsed = (time.perf_counter() - started) * 1000
+        metrics.record_classification(elapsed)
+        if answer["source"] == "model":
+            metrics.record_llm_call(elapsed)
+
+        result.update(folder=answer["folder"], reason=answer["reason"])
+        if answer["sensitive"]:
+            if self.policy_engine.is_sensitive({"ai_flagged"}):
+                return self._mark_sensitive(result, {**found, "ai_flagged": 1}, answer["reason"])
+            # The user turned AI flags off, and the model named no topic.
+            result.update(state="review", folder=None)
+        elif answer["unsure"] or not answer["folder"]:
+            result["state"] = "review"
+        return result
+
+    @staticmethod
+    def _types(value):
+        try:
+            return json.loads(value or "[]")
+        except ValueError:
+            return []
+
+    @staticmethod
+    def _mark_sensitive(result, found, reason=None):
+        # The text of a sensitive file is not kept in any form, so no embedding either.
+        result.update(folder="Sensitive", is_sensitive=True, sensitive_types=sorted(found), embedding=None,
+                      reason=reason or "Found: " + ", ".join(
+                          SENSITIVE_NAMES.get(k, k.replace("_", " ")) for k in sorted(found)
+                          if k not in CONTACT_TYPES))
+        return result
+
+    # ── step 2: apply ────────────────────────────────────────────────────────
+
+    def apply(self, analysis, folder=None, batch_id=None):
+        """Move an analysed file. `folder` overrides the proposal."""
+        path = analysis["path"]
+        info = _regular_file(path)
+        if info is None:
+            raise FileNotFoundError("The file is no longer there")
+        if (info.st_size, info.st_mtime_ns) != (analysis["file_size"], analysis["mtime_ns"]):
+            raise ValueError("The file changed since it was checked")
+        folder = folder or analysis["folder"]
+        is_duplicate = analysis["is_duplicate"] and folder in ("Duplicates", "Sensitive")
+        file_id, dest = self.file_organizer.sort(path, folder, {
+            "extension": analysis["extension"], "file_size": analysis["file_size"],
+            "file_hash": analysis["file_hash"], "is_duplicate": int(is_duplicate),
+            "is_sensitive": int(folder == "Sensitive"),
+            "sensitive_types": json.dumps(analysis["sensitive_types"]),
+            "embedding": analysis.get("embedding"), "reason": analysis["reason"],
+        }, batch_id)
+        metrics.record_file_processed(is_duplicate=is_duplicate)
+        self.logger.log(f"Sorted: {analysis['filename']} → {folder}")
+        events.publish({"type": "file_processed", "id": file_id, "filename": analysis["filename"],
+                        "category": folder, "reason": analysis["reason"],
+                        "is_duplicate": int(is_duplicate), "is_sensitive": int(folder == "Sensitive")})
+        return file_id, dest
+
+    def _process_file(self, path):
+        """Analyse and move one live file, or park it if a decision is not possible yet."""
+        path = os.path.abspath(path)
+        info = _regular_file(path)
+        if info is None or db.is_ignored(path, info.st_ino) or not self._wait_for_file_ready(path):
+            return
+        try:
+            file_hash = self.duplicate_detector.calculate_file_hash(path)
+            with self._hash_lock(file_hash):
+                if _regular_file(path) is None:
+                    return
+                analysis = self.analyse(path, file_hash)
+                if self._stopping.is_set():
+                    return
+                if analysis["state"] == "ready":
+                    self.apply(analysis)
+                else:
+                    self._park(analysis)
+        except Exception as e:
+            self.logger.error(f"Error processing {os.path.basename(path)}: {e}")
+            events.publish({"type": "error", "filename": os.path.basename(path), "error": str(e)})
+            if _regular_file(path):
+                self._park({"path": path, "filename": os.path.basename(path), "state": "review", "folder": None,
+                            "reason": f"Could not be sorted: {e}", "file_hash": None, "embedding": None})
+
+    def _hash_lock(self, file_hash):
+        return self._hash_locks[int(file_hash[:8], 16) % len(self._hash_locks)]
+
+    def _park(self, analysis, state=None):
+        data = {k: v for k, v in analysis.items() if k != "embedding"}
+        db.put_pending(analysis["path"], state or analysis["state"], analysis["folder"], analysis["reason"],
+                       analysis["file_hash"], data, analysis["embedding"])
+        events.publish({"type": "pending", "filename": analysis["filename"], "state": state or analysis["state"]})
+
+    # ── preview ──────────────────────────────────────────────────────────────
+
+    def preview_status(self):
+        return dict(self._preview)
+
+    def start_preview(self):
+        """Analyse every file now in the watched folders, moving nothing."""
+        with self._lock:
+            if self._preview["active"]:
+                return
+            self._preview = {"active": True, "done": 0, "total": 0}
+        self._preview_stop.clear()
+        db.clear_pending("preview")
+        self._preview_thread = threading.Thread(target=self._run_preview, daemon=True)
+        self._preview_thread.start()
+
+    def stop_preview(self):
+        self._preview_stop.set()
+
+    def _run_preview(self):
+        seen = {}
+        try:
+            paths = list(self._list_files(self.watch_folders))
+            self._preview["total"] = len(paths)
+            for path in paths:
+                if self._preview_stop.is_set():
+                    break
+                try:
+                    if os.path.getsize(path):
+                        analysis = self.analyse(path)
+                        first = seen.setdefault(analysis["file_hash"], analysis["filename"])
+                        if first != analysis["filename"] and not analysis["is_duplicate"] \
+                                and analysis["state"] == "ready":
+                            analysis.update(is_duplicate=True, reason=f"Same content as {first}")
+                            if not analysis["is_sensitive"]:
+                                analysis["folder"] = "Duplicates"
+                        self._park(analysis, "preview")
+                except Exception as e:
+                    self.logger.error(f"Preview failed for {os.path.basename(path)}: {e}")
+                self._preview["done"] += 1
+                events.publish({"type": "preview", **self._preview})
         finally:
-            # Always release the in-progress lock, even if an exception occurred.
-            with self._lock:
-                self._processing.discard(real_path)
+            self._preview["active"] = False
+            events.publish({"type": "preview", **self._preview})
+
+    def apply_preview(self, choices):
+        """
+        Move the approved files, leave all others alone from now on, and start watching.
+        `choices` is a list of {"path", "folder"}.
+        """
+        self._preview_stop.set()
+        if self._preview_thread:
+            self._preview_thread.join(timeout=180)
+        batch_id = f"preview-{uuid.uuid4().hex}"
+        moved, failed = 0, []
+        waiting = []
+        for choice in choices:
+            row = db.get_pending_one(choice["path"])
+            if not row or row["state"] != "preview":
+                continue
+            analysis = {**row["analysis"], "embedding": row["embedding"]}
+            if analysis["state"] == "waiting_ai" and not choice.get("folder"):
+                waiting.append(analysis)
+                continue
+            try:
+                folder = self._user_folder(choice.get("folder") or analysis["folder"])
+                # Someone may have replaced the file while the preview was open.
+                if self.duplicate_detector.calculate_file_hash(row["path"]) != analysis["file_hash"]:
+                    raise ValueError("The file changed since the preview")
+                self.apply(analysis, folder, batch_id)
+                self._learn(analysis, folder)
+                moved += 1
+            except (OSError, ValueError) as e:
+                failed.append({"filename": analysis["filename"], "error": str(e)})
+        for analysis in waiting:
+            self._park(analysis, "waiting_ai")
+        with self._settings_lock:
+            self._stop_watching()
+            self._ignore_existing(self.watch_folders, keep=[a["path"] for a in waiting])
+            db.clear_pending("preview")
+            self.config = {**self.config, "setup_complete": True}
+            save_settings({"setup_complete": True})
+            if not self.config["paused"]:
+                self._start_watching()
+        events.publish({"type": "status"})
+        return {"moved": moved, "failed": failed, "batch_id": batch_id}
+
+    # ── user decisions ───────────────────────────────────────────────────────
+
+    def _user_folder(self, name):
+        cleaned = clean_folder_name(name or "")
+        if not cleaned:
+            raise ValueError("Choose a valid folder name")
+        existing = {f[0].lower(): f[0] for f in self.folder_chooser.folders()}
+        fixed = {"sensitive": "Sensitive", "duplicates": "Duplicates"}
+        return fixed.get(cleaned.lower()) or existing.get(cleaned.lower()) or cleaned
+
+    @staticmethod
+    def _learn(analysis, folder):
+        """Remember a choice that differs from the proposal."""
+        if folder != analysis.get("folder") and folder not in ("Sensitive", "Duplicates"):
+            db.upsert_folder(folder)
+            if analysis.get("embedding"):
+                db.add_correction(analysis["filename"], folder, analysis["embedding"])
+
+    def resolve(self, path, folder):
+        """Sort a file that was waiting or needed review into the user's chosen folder."""
+        row = db.get_pending_one(path)
+        if not row or row["state"] == "preview":
+            raise LookupError("This file is not waiting for a decision")
+        folder = self._user_folder(folder)
+        analysis = {**row["analysis"], "embedding": row["embedding"]}
+        if not analysis.get("file_hash"):
+            info = os.stat(path)
+            analysis.update(file_size=info.st_size, mtime_ns=info.st_mtime_ns, sensitive_types=[],
+                            extension=os.path.splitext(path)[1].lower(), is_duplicate=False,
+                            file_hash=self.duplicate_detector.calculate_file_hash(path))
+        file_id, _ = self.apply(analysis, folder)
+        self._learn({**analysis, "folder": None}, folder)
+        return file_id
+
+    def dismiss(self, path):
+        """Leave a waiting file where it is, permanently."""
+        info = _regular_file(path)
+        if info and db.get_pending_one(path):
+            db.ignore_files([(path, info.st_ino)])
+        db.delete_pending(path)
+        events.publish({"type": "status"})
+
+    def parked_files(self):
+        """Files waiting for the model or the user, leaving out any that have gone."""
+        rows = db.get_pending(("review", "waiting_ai"))
+        for row in rows:
+            if not os.path.lexists(row["path"]):
+                db.delete_pending(row["path"])
+        return [r for r in rows if os.path.lexists(r["path"])]
+
+    def retry_pending(self, states=("waiting_ai", "review")):
+        """Try parked files again, for example once the model has been downloaded."""
+        for row in db.get_pending(states):
+            if _regular_file(row["path"]) is None:
+                db.delete_pending(row["path"])
+            elif self.running:
+                self._submit(row["path"])
+
+    def change_folder(self, file_id, folder):
+        """Move a sorted file to another folder and learn from it."""
+        row = db.get_file(file_id)
+        folder = self._user_folder(folder)
+        self.file_organizer.refile(file_id, folder, is_sensitive=folder == "Sensitive")
+        self._learn({"filename": row["filename"], "folder": row["category"],
+                     "embedding": row["embedding"]}, folder)
+        events.publish({"type": "status"})
+
+    def undo_files(self, file_ids):
+        restored, failed = 0, []
+        for file_id in file_ids:
+            try:
+                self.file_organizer.undo(file_id)
+                restored += 1
+            except (OSError, LookupError, ValueError) as e:
+                row = db.get_file(file_id) or {}
+                failed.append({"filename": row.get("filename", "?"), "error": str(e)})
+        events.publish({"type": "status"})
+        return {"restored": restored, "failed": failed}
+
+    def start_model_download(self):
+        self.engine.start_download(on_ready=lambda: self.retry_pending(("waiting_ai",)))
+
+    def status(self):
+        counts = db.pending_counts()
+        return {
+            "setup_complete": self.config["setup_complete"], "paused": self.config["paused"],
+            "watching": self.running, "watch_folders": self.watch_folders,
+            "output_folder": self.file_organizer.output_folder, "model": self.engine.status(),
+            "ocr_available": self.ocr_extractor.available, "preview": self.preview_status(),
+            "waiting": counts.get("waiting_ai", 0), "review": counts.get("review", 0),
+        }
