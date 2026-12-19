@@ -27,12 +27,14 @@ class FileOrganizer:
         path = os.path.abspath(path)
         return path == self.output_folder or path.startswith(self.output_folder + os.sep)
 
-    def sort(self, src, folder, record, batch_id=None):
-        """Move a new file into its folder and record it. Returns (file_id, destination)."""
+    def sort(self, src, folder, record, batch_id=None, name=None):
+        """Move a new file into its folder, under `name` if given. Returns (file_id, destination)."""
         with self._lock:
-            dest = self._destination(folder, os.path.basename(src))
+            name = name or os.path.basename(src)
+            self._check_name(name)
+            dest = self._destination(folder, name)
             record = {**record, "original_path": src, "destination_path": dest, "category": folder,
-                      "filename": os.path.basename(src)}
+                      "filename": name}
             move_id = db.begin_move(batch_id or f"auto-{uuid.uuid4().hex}", "sort", src, dest, record=record)
             self._move(move_id, src, dest)
             return db.finish_sort(move_id, record), dest
@@ -49,6 +51,20 @@ class FileOrganizer:
                 self._move(move_id, src, dest)
                 db.finish_refile(move_id, file_id, dest, folder, is_sensitive)
                 self._remove_if_empty(os.path.dirname(src))
+            return dest
+
+    def rename(self, file_id, name):
+        """Rename a sorted file inside its folder. A taken name gets a number added."""
+        with self._lock:
+            self._check_name(name)
+            row = self._sorted_file(file_id)
+            src = row["destination_path"]
+            if os.path.basename(src) == name:
+                return src
+            dest = self._unique_path(os.path.dirname(src), name)
+            move_id = db.begin_move(f"rename-{uuid.uuid4().hex}", "rename", src, dest, file_id)
+            self._move(move_id, src, dest)
+            db.finish_rename(move_id, file_id, dest)
             return dest
 
     def undo(self, file_id):
@@ -90,6 +106,8 @@ class FileOrganizer:
                     db.finish_sort(move["id"], record)
                 elif move["kind"] == "refile":
                     db.finish_refile(move["id"], move["file_id"], dest, record["folder"], record["is_sensitive"])
+                elif move["kind"] == "rename":
+                    db.finish_rename(move["id"], move["file_id"], dest)
                 else:
                     db.ignore_files([(dest, os.stat(dest).st_ino)])
                     db.finish_undo(move["id"], move["file_id"], dest)
@@ -97,6 +115,11 @@ class FileOrganizer:
                     self.logger.warn(f"Repaired an interrupted move: {os.path.basename(dest)}")
 
     # ── helpers ──────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _check_name(name):
+        if not name or name in (".", "..") or os.path.basename(name) != name or "\0" in name:
+            raise ValueError("Invalid file name")
 
     @staticmethod
     def _sorted_file(file_id):

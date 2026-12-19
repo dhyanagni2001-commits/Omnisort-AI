@@ -251,9 +251,17 @@ def finish_refile(move_id, file_id, dest, folder, is_sensitive):
         conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
 
 
+def finish_rename(move_id, file_id, dest):
+    with connect() as conn:
+        conn.execute("UPDATE files SET destination_path=?, filename=? WHERE id=?",
+                     (dest, os.path.basename(dest), file_id))
+        conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
+
+
 def finish_undo(move_id, file_id, dest):
     with connect() as conn:
-        conn.execute("UPDATE files SET status='undone', destination_path=? WHERE id=?", (dest, file_id))
+        conn.execute("UPDATE files SET status='undone', destination_path=?, filename=? WHERE id=?",
+                     (dest, os.path.basename(dest), file_id))
         conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
 
 
