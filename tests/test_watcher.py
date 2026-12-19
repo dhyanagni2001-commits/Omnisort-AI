@@ -1,362 +1,356 @@
-"""Integration tests for the full file watcher pipeline."""
+"""Pipeline, preview, undo and crash safety, with a fake model."""
+import json
 import os
-import sys
-import time
 import shutil
 import sqlite3
 import threading
-import tempfile
+import time
+
 import pytest
 from PIL import Image
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from backend.watcher.file_watcher import FileWatcher, _should_skip
+from backend.ai.engine import EngineError
+from backend.config.settings import load_settings
 from backend.database import db
+from backend.watcher.file_watcher import _should_skip
+from conftest import FakeEngine
 
-# ─── Helpers ────────────────────────────────────────────────────────────────
+RESUME = "Asha Sharma resume. asha@example.com 555-867-5309. Work experience: engineer."
 
-def write_text_file(path, content=""):
-    with open(path, "w") as f:
-        f.write(content)
 
-def write_image(path, size=(800, 600)):
-    Image.new("RGB", size, (120, 180, 90)).save(path)
+def put(folder, name, content="some words about quarterly business"):
+    path = folder / name
+    path.write_text(content)
+    return str(path)
 
-def write_pdf(path, content=""):
-    # Minimal valid PDF with embedded text
-    lines = content.strip().split("\n") if content else [""]
-    text_stream = "\n".join(f"BT /F1 12 Tf 50 {700 - i*20} Td ({line}) Tj ET"
-                            for i, line in enumerate(lines))
-    stream = f"""\
-%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
-4 0 obj<</Length {len(text_stream)}>>
-stream
-{text_stream}
-endstream
-endobj
-xref
-0 5
-0000000000 65535 f
-0000000009 00000 n
-0000000058 00000 n
-0000000115 00000 n
-0000000274 00000 n
-trailer<</Size 5/Root 1 0 R>>
-startxref
-{400 + len(text_stream)}
-%%EOF"""
-    with open(path, "w") as f:
-        f.write(stream)
 
-@pytest.fixture
-def env(tmp_path, monkeypatch):
-    """
-    Provide isolated watch_folder + output_folder + DB for each test.
-    Patches the config so FileWatcher uses temp dirs instead of ~/Downloads.
-    """
-    watch_dir = tmp_path / "watch"
-    out_dir = tmp_path / "omni"
-    db_path = tmp_path / "test.db"
-    watch_dir.mkdir()
-    out_dir.mkdir()
+def tree(out):
+    return {d.name: sorted(os.listdir(d)) for d in out.iterdir() if d.is_dir()} if out.exists() else {}
 
-    # Patch db path
-    monkeypatch.setattr(db, "DB_PATH", str(db_path))
+
+def wait_until(check, seconds=15):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@pytest.mark.parametrize("name,skipped", [
+    ("a.crdownload", True), ("photo.jpg.part", True), ("a.tmp", True), (".com.brave.Browser.x", True),
+    (".DS_Store", True), ("~$report.docx", True), ("report.pdf", False), ("photo.jpg", False)])
+def test_should_skip(name, skipped):
+    assert _should_skip("/tmp/" + name) is skipped
+
+
+class TestSorting:
+    def test_model_chooses_the_folder(self, env):
+        watcher, watch, out = env
+        watcher.engine.answer = FakeEngine.reply("Insurance")
+        watcher._process_file(put(watch, "policy.txt", "sum insured and premium"))
+        assert tree(out) == {"Insurance": ["policy.txt"]}
+        assert db.get_files()[0]["reason"] == "because"
+
+    @pytest.mark.parametrize("name,folder", [
+        ("a.mp4", "Videos"), ("a.mp3", "Audio"), ("a.zip", "Archives"), ("a.dmg", "Installers")])
+    def test_media_needs_no_model(self, env, name, folder):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, name))
+        assert tree(out) == {folder: [name]} and not watcher.engine.calls
+
+    def test_photo_and_screenshot(self, env):
+        watcher, watch, out = env
+        Image.new("RGB", (800, 600), (9, 9, 9)).save(watch / "p.jpg")
+        Image.new("RGB", (800, 600), (9, 9, 8)).save(watch / "Screenshot 1.png")
+        for name in ("p.jpg", "Screenshot 1.png"):
+            watcher._process_file(str(watch / name))
+        assert tree(out) == {"Photos": ["p.jpg"], "Screenshots": ["Screenshot 1.png"]}
+
+    def test_image_with_text_goes_to_the_model(self, env, monkeypatch):
+        watcher, watch, out = env
+        monkeypatch.setattr(watcher.ocr_extractor, "extract_text", lambda p: "Store receipt, total 42.00, thank you for shopping")
+        watcher.engine.answer = FakeEngine.reply("Receipts")
+        Image.new("RGB", (800, 600)).save(watch / "IMG_1.jpg")
+        watcher._process_file(str(watch / "IMG_1.jpg"))
+        assert tree(out) == {"Receipts": ["IMG_1.jpg"]}
+
+    def test_resume_with_contact_details_is_sorted_normally(self, env):
+        watcher, watch, out = env
+        watcher.engine.answer = FakeEngine.reply("Resumes")
+        watcher._process_file(put(watch, "cv.txt", RESUME))
+        assert tree(out) == {"Resumes": ["cv.txt"]}
+        assert json.loads(db.get_files()[0]["sensitive_types"]) == ["email", "phone"]
+
+    def test_resume_with_ssn_is_sensitive_and_never_reaches_the_model(self, env):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "cv.txt", RESUME + " SSN 123-45-6789"))
+        assert tree(out) == {"Sensitive": ["cv.txt"]} and not watcher.engine.calls
+        assert db.get_embedding_matrix()[0] == []
+
+    def test_sensitive_file_with_email_only_is_not_sensitive(self, env):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "contact.txt", "john.doe@example.com 555-867-5309"))
+        assert tree(out) == {"Reports": ["contact.txt"]}
+
+    def test_model_can_flag_sensitive(self, env):
+        watcher, watch, out = env
+        watcher.engine.answer = FakeEngine.reply("Identity", sensitive=True)
+        watcher._process_file(put(watch, "id.txt"))
+        assert tree(out) == {"Sensitive": ["id.txt"]}
+
+    @pytest.mark.parametrize("answer", [
+        EngineError("timeout"), "garbage", FakeEngine.reply("X", unsure=True), FakeEngine.reply("../..")])
+    def test_failed_or_unsure_model_leaves_the_file(self, env, answer):
+        watcher, watch, out = env
+        watcher.engine.answer = answer
+        path = put(watch, "a.txt")
+        watcher._process_file(path)
+        assert os.path.exists(path) and tree(out) == {}
+        assert watcher.status()["review"] == 1
+
+    def test_damaged_document_goes_to_review(self, env):
+        watcher, watch, out = env
+        path = put(watch, "broken.pdf", "not a pdf")
+        watcher._process_file(path)
+        assert os.path.exists(path) and watcher.status()["review"] == 1
+
+    def test_waits_for_the_model_then_sorts(self, env):
+        watcher, watch, out = env
+        watcher.engine.ready = False
+        path = put(watch, "a.txt")
+        watcher._process_file(path)
+        assert os.path.exists(path) and watcher.status()["waiting"] == 1
+        watcher.engine.ready = True
+        watcher._start_watching()
+        watcher.retry_pending()
+        assert wait_until(lambda: tree(out) == {"Reports": ["a.txt"]})
+        assert watcher.status()["waiting"] == 0
+
+    def test_empty_file_is_left_alone(self, env):
+        watcher, watch, out = env
+        path = put(watch, "empty.txt", "")
+        os.utime(path, (1, 1))
+        watcher._process_file(path)
+        assert os.path.exists(path) and tree(out) == {}
+
+    def test_symlink_is_left_alone(self, env, tmp_path):
+        watcher, watch, out = env
+        target = put(tmp_path, "real.txt")
+        (watch / "link.txt").symlink_to(target)
+        watcher._process_file(str(watch / "link.txt"))
+        assert tree(out) == {} and os.path.exists(target)
+
+    def test_live_watching(self, env):
+        watcher, watch, out = env
+        watcher._start_watching()
+        put(watch, "new.txt")
+        (watch / "dl.part").write_text("finished download text")
+        os.rename(watch / "dl.part", watch / "dl.txt")
+        assert wait_until(lambda: tree(out) == {"Reports": ["dl.txt", "new.txt"]})
+
+
+class TestDuplicates:
+    def test_duplicate_skips_ocr_and_model(self, env, monkeypatch):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "a.txt", "same"))
+        calls = len(watcher.engine.calls)
+        monkeypatch.setattr(watcher, "_read", lambda *a: pytest.fail("should not be read"))
+        watcher._process_file(put(watch, "b.txt", "same"))
+        assert tree(out) == {"Reports": ["a.txt"], "Duplicates": ["b.txt"]}
+        assert len(watcher.engine.calls) == calls
+
+    def test_not_a_duplicate_once_the_original_is_gone(self, env):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "a.txt", "same"))
+        os.remove(out / "Reports" / "a.txt")
+        watcher._process_file(put(watch, "b.txt", "same"))
+        assert tree(out) == {"Reports": ["b.txt"]} and len(watcher.engine.calls) == 1
+
+    def test_identical_files_together(self, env):
+        watcher, watch, out = env
+        paths = [put(watch, f"{i}.txt", "same") for i in range(5)]
+        threads = [threading.Thread(target=watcher._process_file, args=(p,)) for p in paths]
+        [t.start() for t in threads], [t.join() for t in threads]
+        assert len(tree(out)["Reports"]) == 1 and len(tree(out)["Duplicates"]) == 4
+
+
+class TestSafety:
+    def test_same_name_never_overwrites(self, env, tmp_path):
+        watcher, watch, out = env
+        organizer = watcher.file_organizer
+        sources = []
+        for i in range(8):
+            (tmp_path / f"s{i}").mkdir()
+            sources.append(put(tmp_path / f"s{i}", "same.txt", f"content {i}"))
+        record = {"extension": ".txt", "file_size": 1, "file_hash": "h", "is_duplicate": 0,
+                  "is_sensitive": 0, "sensitive_types": "[]"}
+        threads = [threading.Thread(target=organizer.sort, args=(s, "X", record)) for s in sources]
+        [t.start() for t in threads], [t.join() for t in threads]
+        assert {(out / "X" / n).read_text() for n in tree(out)["X"]} == {f"content {i}" for i in range(8)}
+
+    @pytest.mark.parametrize("folder", ["", "..", "a/b", "/etc"])
+    def test_bad_folder_is_refused(self, env, folder):
+        watcher, watch, _ = env
+        path = put(watch, "a.txt")
+        with pytest.raises(ValueError):
+            watcher.file_organizer.sort(path, folder, {})
+        assert os.path.exists(path)
+
+    def test_symlinked_folder_is_refused(self, env, tmp_path):
+        watcher, watch, out = env
+        out.mkdir()
+        (tmp_path / "elsewhere").mkdir()
+        (out / "Evil").symlink_to(tmp_path / "elsewhere")
+        with pytest.raises(ValueError):
+            watcher.file_organizer.sort(put(watch, "a.txt"), "Evil", {})
+
+    def test_crash_after_move_is_repaired(self, env, monkeypatch):
+        watcher, watch, out = env
+        with monkeypatch.context() as m:
+            m.setattr(db, "finish_sort", lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("power loss")))
+            analysis = watcher.analyse(put(watch, "a.txt"))
+            with pytest.raises(sqlite3.OperationalError):
+                watcher.apply(analysis)
+        assert db.get_files() == [] and tree(out) == {"Reports": ["a.txt"]}
+        watcher.file_organizer.reconcile()
+        row = db.get_files()[0]
+        assert row["category"] == "Reports" and not db.pending_moves()
+        assert watcher.undo_files([row["id"]])["restored"] == 1
+
+    def test_crash_during_copy_keeps_the_original(self, env):
+        watcher, watch, out = env
+        src, dest = put(watch, "a.txt"), str(out / "X" / "a.txt")
+        os.makedirs(out / "X")
+        db.begin_move("b", "sort", src, dest, record={"filename": "a.txt"})
+        open(dest + ".omnisort-partial", "w").write("half")
+        watcher.file_organizer.reconcile()
+        assert os.path.exists(src) and tree(out) == {"X": []} and db.get_files() == []
+
+    def test_move_to_another_disk(self, env, monkeypatch):
+        watcher, watch, out = env
+        path = put(watch, "a.txt", "content")
+        real, first = os.stat, {"x": True}  # Only the first check of the source sees another disk.
+
+        monkeypatch.setattr("backend.organizer.file_organizer.os.stat",
+                            lambda p, **k: real("/dev") if str(p) == path and first.pop("x", False) else real(p, **k))
+        watcher.file_organizer._move(0, path, str(watch / "b.txt"))
+        assert os.listdir(watch) == ["b.txt"]
+
+
+class TestPreviewAndUndo:
+    def preview(self, watcher):
+        watcher.start_preview()
+        watcher._preview_thread.join(30)
+        return {os.path.basename(r["path"]): r for r in db.get_pending(["preview"])}
+
+    def test_preview_changes_nothing_and_unticked_files_stay(self, env):
+        watcher, watch, out = env
+        for name in ("a.txt", "b.txt", "c.txt"):
+            put(watch, name, "text of " + name[0] * 5)
+        put(watch, "copy.txt", "text of aaaaa")
+        items = self.preview(watcher)
+        assert len(os.listdir(watch)) == 4 and tree(out) == {}
+        assert items["copy.txt"]["folder"] == "Duplicates"
+
+        result = watcher.apply_preview([
+            {"path": str(watch / "a.txt")}, {"path": str(watch / "b.txt"), "folder": "My Choice"}])
+        assert result["moved"] == 2 and not result["failed"]
+        assert tree(out) == {"Reports": ["a.txt"], "My Choice": ["b.txt"]}
+        # The choice is remembered, and the files left out are not picked up later.
+        assert db.get_corrections()[0]["folder"] == "My Choice"
+        put(watch, "later.txt", "arrived later")
+        assert wait_until(lambda: "later.txt" in tree(out)["Reports"])
+        assert sorted(os.listdir(watch)) == ["c.txt", "copy.txt"]
+
+        assert watcher.undo_files(db.batch_file_ids(result["batch_id"]))["restored"] == 2
+        assert sorted(os.listdir(watch)) == ["a.txt", "b.txt", "c.txt", "copy.txt"]
+        assert tree(out) == {"Reports": ["later.txt"]}
+
+    def test_changed_file_is_not_moved(self, env):
+        watcher, watch, out = env
+        path = put(watch, "a.txt")
+        self.preview(watcher)
+        put(watch, "a.txt", "entirely different now")
+        result = watcher.apply_preview([{"path": path}])
+        assert result["moved"] == 0 and len(result["failed"]) == 1 and os.path.exists(path)
+
+    def test_undo_keeps_a_new_file_with_the_old_name(self, env):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "a.txt", "old"))
+        put(watch, "a.txt", "new")
+        watcher.undo_files([db.get_files()[0]["id"]])
+        assert (watch / "a.txt").read_text() == "new" and (watch / "a_1.txt").read_text() == "old"
+
+    def test_undone_file_is_not_sorted_again(self, env):
+        watcher, watch, out = env
+        path = put(watch, "a.txt")
+        watcher._process_file(path)
+        watcher.undo_files([db.get_files()[0]["id"]])
+        watcher._process_file(path)
+        assert os.path.exists(path) and watcher.undo_files([1])["restored"] == 0
+        assert db.get_stats()["total"] == 0
+
+    def test_change_folder_and_review(self, env):
+        watcher, watch, out = env
+        watcher._process_file(put(watch, "a.txt"))
+        watcher.change_folder(1, "Taxes")
+        assert tree(out) == {"Taxes": ["a.txt"]}
+        watcher.engine.answer = EngineError("x")
+        path = put(watch, "b.txt", "other")
+        watcher._process_file(path)
+        watcher.resolve(path, "taxes")
+        assert tree(out) == {"Taxes": ["a.txt", "b.txt"]} and watcher.status()["review"] == 0
+
+    def test_new_watch_folder_does_not_move_existing_files(self, env, tmp_path):
+        watcher, watch, out = env
+        extra = tmp_path / "extra"
+        extra.mkdir()
+        put(extra, "old.txt")
+        watcher.update_settings({"watch_folders": [str(watch), str(extra)]})
+        put(extra, "new.txt", "fresh")
+        assert wait_until(lambda: tree(out) == {"Reports": ["new.txt"]})
+        assert os.listdir(extra) == ["old.txt"]
+
+
+def test_missed_file_is_found_later(env, monkeypatch):
+    watcher, watch, out = env
+    monkeypatch.setattr("backend.watcher.file_watcher.RESCAN_SECONDS", 0.2)
+    monkeypatch.setattr(watcher, "on_created", lambda event: None)  # The file event is lost.
+    monkeypatch.setattr(watcher, "on_moved", lambda event: None)
+    watcher._start_watching()
+    time.sleep(0.3)
+    (watch / "late.txt").write_text("quarterly report")
+    deadline = time.time() + 15
+    while (watch / "late.txt").exists() and time.time() < deadline:
+        time.sleep(0.05)
+    assert (out / "Reports" / "late.txt").exists()
+
+
+def test_version_1_database_is_upgraded(tmp_path, monkeypatch):
+    path = str(tmp_path / "old.db")
+    with sqlite3.connect(path) as conn:
+        conn.execute("""CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL,
+            original_path TEXT NOT NULL, destination_path TEXT, extension TEXT, category TEXT, file_size INTEGER,
+            file_hash TEXT, is_duplicate INTEGER DEFAULT 0, is_sensitive INTEGER DEFAULT 0, sensitive_types TEXT,
+            embedding TEXT, processed_at TEXT DEFAULT (datetime('now')))""")
+        conn.execute("INSERT INTO files (filename, original_path, category, embedding) VALUES ('a','/a','Legal','[0.5, 1.0]')")
+        conn.execute("INSERT INTO files (filename, original_path, embedding) VALUES ('b','/b','broken')")
+    monkeypatch.setattr(db, "DB_PATH", path)
     db.init_db()
-
-    # Prevent model downloads during tests — both degrade gracefully
-    import backend.embeddings.embedding as _emb
-    monkeypatch.setattr(_emb, "embed_text", lambda text: [])
-
-    import backend.classifier.ml_classifier as _ml
-    monkeypatch.setattr(_ml, "_get_pipeline", lambda: None)
-
-    # Build watcher pointed at our temp dirs
-    watcher = FileWatcher.__new__(FileWatcher)
-    watcher.config = {
-        "watch_folders": [str(watch_dir)],
-        "output_folder": str(out_dir),
-        "file_ready_timeout": 10,
-        "tesseract_path": None,
-        "log_file": "test_omnisort.log",
-    }
-    watcher.watch_folders = [str(watch_dir)]
-    watcher.folder_path = str(watch_dir)
-    watcher.timeout = 10
-    watcher._processing = set()
-    watcher._lock = threading.Lock()
-    watcher._hash_locks = {}
-    watcher._hash_locks_lock = threading.Lock()
-    from concurrent.futures import ThreadPoolExecutor
-    watcher._executor = ThreadPoolExecutor(max_workers=2)
-
-    from backend.classifier.image_classifier import ImageClassifier
-    from backend.ocr.ocr_extractor import OCRExtractor
-    from backend.processor.pdf_process import PDFProcessor
-    from backend.processor.doc_process import DocxProcessor
-    from backend.processor.text_process import TextProcessor
-    from backend.sensitive_detection.sensitive import SensitiveDetector
-    from backend.duplicate_detection.duplicate_detector import DuplicateDetector
-    from backend.policy_engine.policy_engine import PolicyEngine
-    from backend.organizer.file_organizer import FileOrganizer
-    from backend.logger.logger import Logger
-
-    from backend.rules.rules_engine import RulesEngine
-    from backend.classifier.ml_classifier import MLClassifier
-
-    class _StubLLMClassifier:
-        def classify(self, text):
-            return "Documents"
-
-    watcher.image_classifier = ImageClassifier()
-    watcher.ml_classifier = MLClassifier()
-    watcher.rules_engine = RulesEngine([])
-    watcher.llm_classifier = _StubLLMClassifier()
-    watcher.ocr_extractor = OCRExtractor()
-    watcher.pdf_processor = PDFProcessor()
-    watcher.docx_processor = DocxProcessor()
-    watcher.text_processor = TextProcessor()
-    watcher.sensitive_detector = SensitiveDetector()
-    watcher.duplicate_detector = DuplicateDetector()
-    watcher.policy_engine = PolicyEngine()
-    watcher.file_organizer = FileOrganizer(str(out_dir))
-    watcher.logger = Logger("test_omnisort.log")
-
-    return watcher, watch_dir, out_dir, db_path
-
-def sorted_files(out_dir):
-    """Return {category: [filename, ...]} of everything under out_dir."""
-    result = {}
-    for cat in os.listdir(str(out_dir)):
-        cat_path = os.path.join(str(out_dir), cat)
-        if os.path.isdir(cat_path):
-            result[cat] = sorted(os.listdir(cat_path))
-    return result
-
-def db_records(db_path):
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    rows = [dict(r) for r in conn.execute("SELECT * FROM files").fetchall()]
-    conn.close()
-    return rows
-
-# ─── _should_skip ────────────────────────────────────────────────────────────
-
-class TestShouldSkip:
-    def test_crdownload_skipped(self):
-        assert _should_skip("/tmp/Unconfirmed 123.crdownload") is True
-
-    def test_part_skipped(self):
-        assert _should_skip("/tmp/photo.jpg.part") is True
-
-    def test_tmp_skipped(self):
-        assert _should_skip("/tmp/something.tmp") is True
-
-    def test_brave_browser_skipped(self):
-        assert _should_skip("/tmp/.com.brave.Browser.abc123") is True
-
-    def test_dotfile_skipped(self):
-        assert _should_skip("/tmp/.DS_Store") is True
-
-    def test_pdf_not_skipped(self):
-        assert _should_skip("/tmp/report.pdf") is False
-
-    def test_jpg_not_skipped(self):
-        assert _should_skip("/tmp/photo.jpg") is False
-
-    def test_docx_not_skipped(self):
-        assert _should_skip("/tmp/resume.docx") is False
+    db.init_db()
+    rows, matrix = db.get_embedding_matrix()
+    assert len(rows) == 1 and matrix.tolist() == [[0.5, 1.0]]
+    assert db.get_stats()["total"] == 2
 
 
-# ─── Pipeline integration ────────────────────────────────────────────────────
+def test_old_rules_become_instructions(tmp_path):
+    os.makedirs(tmp_path / "data")
+    (tmp_path / "data" / "settings.yaml").write_text('custom_rules:\n  - folder: Bank\n    keywords: ["HDFC", "SBI"]\n')
+    assert load_settings()["instructions"] == ['Use the folder "Bank" for files about: HDFC, SBI.']
 
-class TestPipeline:
-    def test_image_goes_to_photos(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        img = str(watch_dir / "photo.jpg")
-        write_image(img)
-        watcher._process_file(img)
-        cats = sorted_files(out_dir)
-        assert "photo.jpg" in cats.get("Photos", [])
 
-    def test_screenshot_by_filename(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        img = str(watch_dir / "Screenshot 2025-01-01.png")
-        write_image(img)
-        watcher._process_file(img)
-        cats = sorted_files(out_dir)
-        assert "Screenshot 2025-01-01.png" in cats.get("Screenshots", [])
-
-    def test_screenshot_by_resolution(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        img = str(watch_dir / "capture.png")
-        write_image(img, size=(1920, 1080))
-        watcher._process_file(img)
-        cats = sorted_files(out_dir)
-        assert "capture.png" in cats.get("Screenshots", [])
-
-    def test_pdf_goes_to_documents(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        pdf = str(watch_dir / "report.pdf")
-        write_pdf(pdf, "This is a quarterly business report.")
-        watcher._process_file(pdf)
-        cats = sorted_files(out_dir)
-        assert "report.pdf" in cats.get("Documents", [])
-
-    def test_invoice_pdf(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        pdf = str(watch_dir / "inv.pdf")
-        write_pdf(pdf, "Invoice #100\nTotal amount due: $250\nDue date: 2025-02-01")
-        watcher._process_file(pdf)
-        cats = sorted_files(out_dir)
-        assert "inv.pdf" in cats.get("Invoices", [])
-
-    def test_resume_pdf(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        pdf = str(watch_dir / "cv.pdf")
-        write_pdf(pdf, "Resume\nWork Experience\nEducation\nSkills\nReferences available")
-        watcher._process_file(pdf)
-        cats = sorted_files(out_dir)
-        assert "cv.pdf" in cats.get("Resumes", [])
-
-    def test_txt_goes_to_documents(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "notes.txt")
-        write_text_file(f, "Meeting notes from Monday.")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "notes.txt" in cats.get("Documents", [])
-
-    def test_unsupported_extension_goes_to_other(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "data.xyz")
-        write_text_file(f, "some content")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "data.xyz" in cats.get("Other", [])
-
-    def test_filename_with_spaces(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "My Report 2025.pdf")
-        write_pdf(f, "Annual business report")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "My Report 2025.pdf" in cats.get("Documents", [])
-
-    def test_sensitive_file_with_email(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "contact.txt")
-        write_text_file(f, "Contact: john.doe@example.com\nPhone: 555-867-5309")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "contact.txt" in cats.get("Sensitive", [])
-
-    def test_sensitive_file_with_ssn(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "record.txt")
-        write_text_file(f, "SSN: 123-45-6789")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "record.txt" in cats.get("Sensitive", [])
-
-    def test_duplicate_file(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        # First copy
-        f1 = str(watch_dir / "doc.pdf")
-        write_pdf(f1, "Duplicate test document content")
-        watcher._process_file(f1)
-        # Second copy with different name but same content
-        f2 = str(watch_dir / "doc_copy.pdf")
-        write_pdf(f2, "Duplicate test document content")
-        watcher._process_file(f2)
-        cats = sorted_files(out_dir)
-        assert "doc_copy.pdf" in cats.get("Duplicates", [])
-
-    def test_first_file_not_marked_duplicate(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "original.pdf")
-        write_pdf(f, "Unique content abc123")
-        watcher._process_file(f)
-        records = db_records(db_path)
-        assert records[0]["is_duplicate"] == 0
-
-    def test_empty_file_handled_gracefully(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "empty.txt")
-        write_text_file(f, "")
-        # Should not crash — empty files can't be processed by _wait_for_file_ready (size=0)
-        # so they are skipped silently
-        watcher._process_file(f)  # no exception
-
-    def test_db_record_created(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "test.txt")
-        write_text_file(f, "hello world content")
-        watcher._process_file(f)
-        records = db_records(db_path)
-        assert len(records) == 1
-        assert records[0]["filename"] == "test.txt"
-        assert records[0]["category"] == "Documents"
-
-    def test_db_stores_hash(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "hashme.txt")
-        write_text_file(f, "content to hash")
-        watcher._process_file(f)
-        records = db_records(db_path)
-        assert records[0]["file_hash"] is not None
-        assert len(records[0]["file_hash"]) == 64  # sha256 hex
-
-    def test_concurrent_same_file_not_double_processed(self, env):
-        watcher, watch_dir, out_dir, db_path = env
-        f = str(watch_dir / "concurrent.txt")
-        write_text_file(f, "concurrent test content")
-        threads = [threading.Thread(target=watcher._process_file, args=(f,)) for _ in range(5)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        # Should be in exactly one folder, with exactly one DB record
-        records = db_records(db_path)
-        assert len(records) == 1
-
-    def test_file_not_in_output_folder_reprocessed(self, env):
-        """Files already in the output folder must not trigger reprocessing."""
-        watcher, watch_dir, out_dir, db_path = env
-        output_folder = os.path.abspath(str(out_dir))
-        internal_file = os.path.join(output_folder, "Documents", "already_sorted.pdf")
-        # Simulate on_created firing for a file inside the output folder
-        from watchdog.events import FileCreatedEvent
-        event = FileCreatedEvent(internal_file)
-        watcher.on_created(event)
-        records = db_records(db_path)
-        assert len(records) == 0  # nothing processed
-
-    def test_custom_rule_routes_to_custom_folder(self, env):
-        from backend.rules.rules_engine import RulesEngine
-        watcher, watch_dir, out_dir, db_path = env
-        watcher.rules_engine = RulesEngine([
-            {"folder": "Bank", "keywords": ["account number", "transaction history"]}
-        ])
-        f = str(watch_dir / "statement.pdf")
-        write_pdf(f, "Account number: ACC-XYZ\nTransaction history for March 2025")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        assert "statement.pdf" in cats.get("Bank", [])
-
-    def test_pii_overrides_custom_rule(self, env):
-        from backend.rules.rules_engine import RulesEngine
-        watcher, watch_dir, out_dir, db_path = env
-        watcher.rules_engine = RulesEngine([
-            {"folder": "Bank", "keywords": ["account number"]}
-        ])
-        f = str(watch_dir / "statement.pdf")
-        write_pdf(f, "Account number: 987654321\nSSN: 123-45-6789")
-        watcher._process_file(f)
-        cats = sorted_files(out_dir)
-        # PII (SSN) must win over the custom rule
-        assert "statement.pdf" in cats.get("Sensitive", [])
+def test_damaged_settings_fall_back_to_defaults(tmp_path):
+    os.makedirs(tmp_path / "data")
+    (tmp_path / "data" / "settings.yaml").write_text("a: [unclosed")
+    assert load_settings()["setup_complete"] is False
