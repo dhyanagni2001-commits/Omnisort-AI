@@ -10,9 +10,12 @@ Use a test folder with copies of files, not your real Downloads folder.
 6. In **Recent**, search for "deep learning lecture". The slides are found by meaning, not by filename.
 7. Turn off Wi-Fi and add another file. Sorting still works.
 8. Choose **Undo First Sort**. The files moved in step 4 return to `Demo`.
+9. Sort the insurance document again, then type "When does my insurance end?" in the search field. The answer quotes the policy and links to it.
+10. Open **Dates**. The policy's end date is listed, and you can change or remove it.
 
 | To show | Do this |
 |---|---|
 | Plain-language control | Settings > Your instructions: "Put machine learning slides in ML Slides" |
 | Sensitive files | Add a resume with only an email address, then one with `SSN: 123-45-6789` |
+| Encryption | In **Sensitive**, choose **Encrypt…**, save the recovery key, and confirm with Touch ID. Choose **Lock**, then open a file |
 | Low background use | Close the window, wait two minutes, and look at Activity Monitor |
