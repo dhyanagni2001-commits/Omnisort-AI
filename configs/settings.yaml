@@ -10,6 +10,9 @@ output_folder: ~/Downloads/OmniSort
 #   - Keep all insurance documents together.
 instructions: []
 
+# Give files with unclear names, such as scan_0042.pdf, a name based on their content.
+rename_unclear: true
+
 # "auto" picks a model that fits this computer's memory.
 model: auto
 

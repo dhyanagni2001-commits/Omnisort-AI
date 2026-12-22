@@ -10,7 +10,7 @@ const SENSITIVE_LABELS = {
 };
 
 let status = null;
-let view = { name: "recent" };   // recent, review, settings, or { name: "folder", folder }
+let view = { name: "recent" };   // recent, review, dates, settings, or { name: "folder", folder }
 let setupStep = null;
 let query = "";
 let previewEdits = new Map();
@@ -67,7 +67,10 @@ function icon(path, key) {
   }
   return image;
 }
-const fileIcon = (path) => icon(path, (path || "").split(".").pop().toLowerCase());
+const fileIcon = (path, encrypted) => {
+  const name = encrypted ? path.replace(/\.age$/, "") : path;
+  return icon(name, (name || "").split(".").pop().toLowerCase());
+};
 const folderIcon = () => icon(status.watch_folders[0] ? `${status.watch_folders[0]}/..` : "/Users/Shared", "/folder");
 
 function folderInput(value, onchange, label, plain) {
@@ -83,6 +86,14 @@ async function loadFolderNames() {
 }
 
 const nameCell = (name, detail, path) => el("td.name", { title: path || name }, el("b", {}, name), el("small", {}, detail || ""));
+
+// A name that reads as text until it is pointed at. `was` is the old name when it has changed.
+function editableName(name, was, detail, path, onchange) {
+  const input = el("input.plain", { type: "text", value: name, maxLength: 255, spellcheck: false, "aria-label": `Name of ${name}`,
+    onchange: (event) => onchange(event, input),
+    onkeydown: (event) => { if (event.key === "Enter") event.currentTarget.blur(); } });
+  return el("td.name", { title: path || name }, input, el("small", {}, [was !== name && `Was ${was}`, detail].filter(Boolean).join(" · ")));
+}
 
 // ── model ──────────────────────────────────────────────────────────────────
 
@@ -167,7 +178,7 @@ async function setupPreview() {
   await loadFolderNames();
   const groups = new Map();
   for (const item of preview.items) {
-    const edit = previewEdits.get(item.path) || { include: Boolean(item.folder) && item.state === "ready", folder: item.folder || "" };
+    const edit = previewEdits.get(item.path) || { include: Boolean(item.folder) && item.state === "ready", folder: item.folder || "", name: item.new_name || item.filename };
     previewEdits.set(item.path, edit);
     const key = item.state === "ready" ? item.folder : item.state === "waiting_ai" ? "Waiting for the AI model" : "You decide";
     groups.set(key, [...(groups.get(key) || []), { item, edit }]);
@@ -176,9 +187,10 @@ async function setupPreview() {
   const order = { review: 0, ready: 1, waiting_ai: 2 };
   const sorted = [...groups].sort(([, a], [, b]) => order[a[0].item.state] - order[b[0].item.state]);
   const go = el("button.default", { onclick: act(async () => {
-    const items = preview.items.map((i) => ({ path: i.path, edit: previewEdits.get(i.path), state: i.state }))
+    const items = preview.items.map((i) => ({ path: i.path, edit: previewEdits.get(i.path), state: i.state, suggested: i.new_name || i.filename }))
       .filter(({ edit, state }) => (edit.include && edit.folder.trim()) || state === "waiting_ai")
-      .map(({ path, edit }) => ({ path, folder: edit.include && edit.folder.trim() ? edit.folder.trim() : null }));
+      .map(({ path, edit, suggested }) => ({ path, folder: edit.include && edit.folder.trim() ? edit.folder.trim() : null,
+        name: edit.name === suggested ? null : edit.name }));
     const result = await api("POST", "/api/preview/apply", { items });
     previewEdits = new Map();
     setupStep = null;
@@ -196,7 +208,9 @@ async function setupPreview() {
     const set = (include) => { edit.include = include; box.checked = include; line.className = include ? "" : "off"; update(); };
     const box = el("input", { type: "checkbox", checked: edit.include, "aria-label": `Move ${item.filename}`, onchange: () => set(box.checked) });
     const folder = folderInput(edit.folder, () => { edit.folder = folder.value; set(Boolean(folder.value.trim())); }, `Folder for ${item.filename}`, true);
-    line.append(el("td.check", {}, box), el("td.icon", {}, fileIcon(item.path)), nameCell(item.filename, item.state === "waiting_ai" ? "" : item.reason, item.path), el("td.where", {}, folder));
+    line.append(el("td.check", {}, box), el("td.icon", {}, fileIcon(item.path)), item.state === "ready"
+      ? editableName(edit.name, item.filename, item.reason, item.path, (_, input) => { edit.name = input.value = input.value.trim() || item.filename; })
+      : nameCell(item.filename, item.state === "waiting_ai" ? "" : item.reason, item.path), el("td.where", {}, folder));
     return line;
   };
   $("setup").replaceChildren(
@@ -224,10 +238,19 @@ function renderSidebar(stats) {
   const fixed = ["Sensitive", "Duplicates"];
   const topics = names.filter(([n]) => !fixed.includes(n)).sort(([a], [b]) => a.localeCompare(b));
   $("sidebar").replaceChildren(
-    item({ name: "recent" }, "Recent"), item({ name: "review" }, "Needs Review", status.review + status.waiting), item({ name: "settings" }, "Settings"),
+    item({ name: "recent" }, "Recent"), item({ name: "review" }, "Needs Review", status.review + status.waiting), item({ name: "dates" }, "Dates"), item({ name: "settings" }, "Settings"),
     names.length ? el("h2", {}, "Folders") : "",
     ...topics.map(([name, n]) => item({ name: "folder", folder: name }, name, n, folderIcon())),
     ...fixed.filter((n) => stats.by_category[n]).map((name) => item({ name: "folder", folder: name }, name, stats.by_category[name], folderIcon())));
+}
+
+// Encrypted files need the key. macOS asks for Touch ID or the Mac password.
+async function unlocked(needed, work) {
+  if (needed && !status.vault.unlocked) {
+    await api("POST", "/api/vault/unlock");
+    await refreshStatus();
+  }
+  return work();
 }
 
 async function undo(body) {
@@ -241,16 +264,54 @@ function fileRow(file) {
   const folder = folderInput(file.category, act(async () => {
     const name = folder.value.trim();
     if (!name || name === file.category) { folder.value = file.category; return; }
-    await api("POST", `/api/files/${file.id}/folder`, { folder: name });
-    await route();
+    try {
+      await unlocked(file.encrypted, () => api("POST", `/api/files/${file.id}/folder`, { folder: name }));
+    } finally {
+      await route();
+    }
   }), `Folder for ${file.filename}`, true);
+  const was = file.original_path.split("/").pop();
+  const rename = act(async (event) => {
+    const name = event.currentTarget.value.trim();
+    if (name && name !== file.filename) await api("POST", `/api/files/${file.id}/name`, { name });
+    await route();
+  });
   return el(undone ? "tr.off" : "tr", {},
-    el("td.icon", {}, fileIcon(file.destination_path)), nameCell(file.filename, file.reason, file.destination_path),
+    el("td.icon", {}, fileIcon(file.destination_path, file.encrypted)),
+    undone ? nameCell(file.filename, file.reason, file.destination_path) : editableName(file.filename, was, [file.encrypted && "Encrypted", file.reason].filter(Boolean).join(" · "), file.destination_path, rename),
     el("td.where", {}, undone ? "Put back" : folder),
     el("td.do", {}, !undone && [
+      el("button.quiet", { onclick: act(() => unlocked(file.encrypted, () => window.omnisort.openFile(file.id))) }, "Open"),
       el("button.quiet", { onclick: act(() => window.omnisort.reveal(file.id)) }, "Reveal"),
-      el("button.quiet", { onclick: act(() => undo({ file_ids: [file.id] })) }, "Undo")]),
+      el("button.quiet", { onclick: act(() => unlocked(file.encrypted, () => undo({ file_ids: [file.id] }))) }, "Undo")]),
     el("td.time", {}, clock(utc(file.processed_at))));
+}
+
+// The answer to a question, above the matching files.
+let answer = null;      // { question, busy, result, error }
+const isQuestion = (text) => /\?\s*$/.test(text) || /^(who|what|when|where|which|why|how|is|are|do|does|did|can)\b.+\s.+\s/i.test(text);
+
+async function ask(question) {
+  const mine = answer = { question, busy: true };
+  await route();
+  try { mine.result = await api("POST", "/api/ask", { question }); } catch (error) { mine.error = error.message; }
+  mine.busy = false;
+  if (answer === mine && query === question) await route();
+}
+
+function answerPanel() {
+  if (answer?.question !== query) {
+    return el("div.answer", {}, el("button", { onclick: act(() => ask(query)) }, "Answer From My Files"));
+  }
+  if (answer.busy) return el("div.answer", { role: "status" }, el("p.second", {}, "Reading your files…"));
+  if (answer.error) return el("div.answer", { role: "status" }, el("p.warn", {}, answer.error));
+  const { answer: text, quote, file } = answer.result;
+  if (!text) return el("div.answer", { role: "status" }, el("p", {}, "Your files do not seem to say."), el("p.second", {}, "Sensitive files are not searched."));
+  return el("div.answer", { role: "status" }, el("p.big", {}, text),
+    quote !== text && el("p.second", {}, `“${quote}”`),
+    file && el("p.from", {}, fileIcon(file.destination_path), el("span", {}, file.filename),
+      el("button.quiet", { onclick: act(() => window.omnisort.openFile(file.id)) }, "Open"),
+      el("button.quiet", { onclick: act(() => window.omnisort.reveal(file.id)) }, "Reveal")));
 }
 
 async function renderFiles() {
@@ -258,20 +319,97 @@ async function renderFiles() {
   const [files, batches] = await Promise.all([
     query ? api("GET", `/api/search?q=${encodeURIComponent(query)}&limit=30`) : api("GET", `/api/files?limit=200${inFolder}`),
     api("GET", "/api/batches"), loadFolderNames()]);
-  const search = el("input", { type: "search", value: query, placeholder: "Search", title: "Describe what you are looking for", "aria-label": "Search sorted files",
-    onchange: () => { query = search.value.trim(); if (query) view = { name: "recent" }; route().catch((e) => say(e.message)); } });
+  const search = el("input", { type: "search", value: query, placeholder: "Search or ask a question", title: "For example: When does my car insurance end?", "aria-label": "Search sorted files or ask a question",
+    onchange: () => { query = search.value.trim(); if (query) view = { name: "recent" };
+      (query && isQuestion(query) && status.answer_questions ? ask(query) : route()).catch((e) => say(e.message)); } });
   const batch = view.name === "recent" && !query && batches[0];
+  const { enabled, unlocked: open } = status.vault;
   $("tools").replaceChildren(
-    batch ? el("button", { onclick: act(() => undo({ batch_id: batch.batch_id })) }, `Undo First Sort (${batch.count})`) : "",
+    batch ? el("button", { onclick: act(() => unlocked(enabled, () => undo({ batch_id: batch.batch_id }))) }, `Undo First Sort (${batch.count})`) : "",
+    view.folder === "Sensitive" && enabled ? el("button", { onclick: act(async () => { await api("POST", `/api/vault/${open ? "lock" : "unlock"}`); await route(); }) }, open ? "Lock" : "Unlock…") : "",
+    view.folder === "Sensitive" && !enabled && status.vault.available ? el("button", { onclick: act(encryptionDialog) }, "Encrypt…") : "",
     view.name === "folder" ? el("button", { onclick: () => window.omnisort.openSortedFolder() }, "Open in Finder") : "", search);
   const groups = new Map();
   for (const file of files) {
     const key = query ? "Best matches" : day(utc(file.processed_at));
     groups.set(key, [...(groups.get(key) || []), file]);
   }
-  $("view").replaceChildren(modelStrip() || "", ...(files.length
+  $("view").replaceChildren(modelStrip() || "", query && status.answer_questions ? answerPanel() : "", ...(files.length
     ? [...groups].map(([name, rows]) => el("table.files", {}, el("caption", {}, name), el("tbody", {}, rows.map(fileRow))))
     : [el("p.nothing", {}, query ? `Nothing matches “${query}”.` : "Sorted files will be listed here.")]));
+}
+
+const KINDS = ["expires", "renews", "payment due"];
+const localDay = (text) => new Date(`${text}T12:00`);
+
+async function renderDates() {
+  const items = await api("GET", "/api/reminders");
+  $("tools").replaceChildren();
+  const now = new Date();
+  const row = (item) => {
+    const save = act(async () => {
+      if (when.value) await api("POST", `/api/files/${item.id}/reminder`, { kind: kind.value, date: when.value });
+      await route();
+    });
+    const kind = el("select", { "aria-label": `What happens to ${item.filename}`, onchange: save }, KINDS.map((k) => el("option", { value: k, selected: k === item.kind }, k[0].toUpperCase() + k.slice(1))));
+    const when = el("input", { type: "date", value: item.date, required: true, "aria-label": `Date for ${item.filename}`, onchange: save });
+    const days = Math.round((localDay(item.date) - new Date(now).setHours(12, 0, 0, 0)) / 86400000);
+    const left = days < 0 ? `${count(-days, "day")} ago` : days === 0 ? "Today" : days < 60 ? `In ${count(days, "day")}` : `In ${count(Math.round(days / 30.4), "month")}`;
+    return el("tr", {}, el("td.icon", {}, fileIcon(item.destination_path, item.encrypted)), nameCell(item.filename, `${left} · ${item.category}`, item.destination_path),
+      el("td.when", {}, kind, when),
+      el("td.do", {}, el("button.quiet", { onclick: act(() => unlocked(item.encrypted, () => window.omnisort.openFile(item.id))) }, "Open"),
+        el("button.quiet", { onclick: act(async () => { await api("POST", `/api/files/${item.id}/reminder/remove`); await route(); }) }, "Remove")));
+  };
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+  const table = (name, rows) => (rows.length ? el("table.files", {}, el("caption", {}, name), el("tbody", {}, rows.map(row))) : "");
+  $("view").replaceChildren(modelStrip() || "", table("Coming up", items.filter((i) => i.date >= today)), table("Past", items.filter((i) => i.date < today).reverse()),
+    items.length ? el("p.note.inset", {}, "Read from your files by AI. Check important dates yourself.")
+      : el("p.nothing", {}, "When a file says when it expires, renews or must be paid, the date is listed here."));
+}
+
+// ── encryption ─────────────────────────────────────────────────────────────
+
+async function encryptionDialog() {
+  const { recovery_key: key } = await api("POST", "/api/vault/begin");
+  const dialog = el("dialog");
+  const last = el("input", { type: "text", maxLength: 6, size: 8, spellcheck: false, autocomplete: "off", "aria-label": "Last 6 characters of the recovery key", oninput: () => { on.disabled = last.value.trim().length !== 6; } });
+  const problem = el("p.warn", { role: "alert" });
+  const on = el("button.default", { disabled: true, onclick: async () => {
+    on.disabled = true;
+    problem.textContent = "";
+    try {
+      await api("POST", "/api/vault/finish", { value: last.value });
+      dialog.close();
+      say("Your Sensitive folder is being encrypted.");
+      await route();
+    } catch (error) { problem.textContent = error.message; on.disabled = false; }
+  } }, "Encrypt");
+  dialog.append(
+    el("h1", {}, "Save your recovery key first"),
+    el("p", {}, "Files in Sensitive will open only after Touch ID or your Mac password. If this Mac is lost or erased, this key is the only way to read them. OmniSort cannot recover it for you."),
+    el("code", {}, key),
+    el("div.buttons", {}, el("button", { onclick: act(async () => { if (await window.omnisort.saveRecoveryKey(key)) say("Recovery key saved."); }) }, "Save…"),
+      el("button", { onclick: act(async () => { await window.omnisort.copy(key); say("Recovery key copied."); }) }, "Copy")),
+    el("p", {}, "Keep it somewhere other than this Mac, such as a password manager or on paper."),
+    el("label", {}, "Type its last 6 characters to show you have it ", last), problem,
+    el("div.buttons", {}, el("span.gap"), el("button", { onclick: () => dialog.close() }, "Cancel"), on));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function vaultSettings() {
+  const { available, enabled } = status.vault;
+  if (!available && !enabled) return el("div.box", {}, el("div", {}, el("span.text", {}, "Encryption needs a Mac with a Secure Enclave.")));
+  if (!enabled) return el("div.box", {}, el("div", {}, el("span.text", {}, "Encrypt with Touch ID"), el("button", { onclick: act(encryptionDialog) }, "Turn On…")));
+  const key = el("input", { type: "text", placeholder: "Recovery key, if Touch ID does not work", spellcheck: false, autocomplete: "off", "aria-label": "Recovery key" });
+  return el("div.box", {},
+    el("div", {}, el("span.text", {}, "Encrypted"), el("button", { onclick: act(async () => {
+      await api("POST", "/api/vault/off");
+      say("Your Sensitive folder is no longer encrypted.");
+      await route();
+    }) }, "Turn Off")),
+    el("div", {}, key, el("button", { onclick: act(async () => { await api("POST", "/api/vault/recover", { value: key.value }); say("Touch ID works again on this Mac."); await route(); }) }, "Use Key")));
 }
 
 async function renderReview() {
@@ -302,6 +440,11 @@ async function renderSettings() {
     [["auto", "Automatic"], ["qwen3.5:4b-q4_K_M", "Qwen 3.5 4B, 3.3 GB"], ["qwen3.5:2b-q4_K_M", "Qwen 3.5 2B, 1.9 GB"]]
       .map(([value, label]) => el("option", { value, selected: value === settings.model }, label)));
   const login = el("input", { type: "checkbox", checked: atLogin, onchange: act(() => window.omnisort.loginItem(login.checked)) });
+  const naming = el("input", { type: "checkbox", checked: settings.rename_unclear, onchange: act(() => save({ rename_unclear: naming.checked })) });
+  const toggle = (name, label, title) => {
+    const box = el("input", { type: "checkbox", checked: settings[name], onchange: act(() => save({ [name]: box.checked })) });
+    return el("label", { title }, el("span.text", {}, label), box);
+  };
   const on = new Set(settings.sensitive_route_types);
 
   $("tools").replaceChildren();
@@ -331,8 +474,13 @@ async function renderSettings() {
       }) });
       return el("label", {}, box, label);
     })),
+    vaultSettings(),
     el("h2", {}, "General"),
-    el("div.box", {}, el("div", {}, el("span.text", {}, "AI model"), model), el("label", {}, el("span.text", {}, "Open at login"), login))));
+    el("div.box", {}, el("div", {}, el("span.text", {}, "AI model"), model),
+      el("label", { title: "For example, scan_0042.pdf. Sensitive files keep their names." }, el("span.text", {}, "Rename files with unclear names"), naming),
+      toggle("answer_questions", "Answer questions from my files", "Keeps the text of sorted files on this Mac. Sensitive files are left out. Turning this off deletes the text."),
+      toggle("reminders", "Remind me before things expire or must be paid", "Dates are read from new files as they are sorted."),
+      el("label", {}, el("span.text", {}, "Open at login"), login))));
 }
 
 // ── shell ──────────────────────────────────────────────────────────────────
@@ -351,13 +499,13 @@ async function route() {
   if (setup) return renderSetup();
   if (view.name === "folder" && !stats.by_category[view.folder]) view = { name: "recent" };
   renderSidebar(stats);
-  $("title").textContent = query ? "Search" : { recent: "Recent", review: "Needs Review", settings: "Settings", folder: view.folder }[view.name];
+  $("title").textContent = query ? "Search" : { recent: "Recent", review: "Needs Review", dates: "Dates", settings: "Settings", folder: view.folder }[view.name];
   $("statusText").textContent = `${count(stats.total, "file")} sorted${status.paused ? ", paused" : status.watching ? "" : ", not watching"}`;
-  await { recent: renderFiles, folder: renderFiles, review: renderReview, settings: renderSettings }[view.name]();
+  await { recent: renderFiles, folder: renderFiles, review: renderReview, dates: renderDates, settings: renderSettings }[view.name]();
 }
 
 // Do not redraw under someone who is typing.
-const typing = () => document.activeElement?.matches("input[type=text], input[type=search]");
+const typing = () => document.activeElement?.matches("input[type=text], input[type=search], input[type=date], select");
 
 let refreshTimer = null;
 let refreshAgain = false;
@@ -389,5 +537,6 @@ window.omnisort.onEvent((event) => {
   if (event.type === "error") say(`${event.filename}: ${event.error}`);
   refresh();
 });
+window.omnisort.onShow((name) => { view = { name }; query = ""; if (status) route().catch((error) => say(error.message)); });
 window.omnisort.onBackendState(onState);
 window.omnisort.backendState().then((state) => onState({ state }));

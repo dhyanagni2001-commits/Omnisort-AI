@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build dist/OmniSort-<version>-arm64.zip on an Apple Silicon Mac.
-# Needs Node.js and uv (https://docs.astral.sh/uv). Set SKIP_TESTS=1 to leave out the tests.
+# Needs Node.js, uv (https://docs.astral.sh/uv) and the Xcode command line tools. Set SKIP_TESTS=1 to leave out the tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -57,9 +57,15 @@ freeze_backend() {
     --distpath build/backend --workpath build/pyinstaller
 }
 
+build_keyhelper() {
+  swiftc -O -target arm64-apple-macos14.0 keyhelper/main.swift -o build/keyhelper
+  codesign --force --sign - build/keyhelper
+}
+
 run_tests() { [ -n "${SKIP_TESTS:-}" ] || "$PY" -m pytest -q tests; }
 
 # These do not depend on each other, so they run together.
+build_keyhelper     # First, because a test uses it.
 echo "Building the backend, preparing the AI engine, and running tests"
 names=(fetch_engine fetch_embedding freeze_backend run_tests) pids=()
 for name in "${names[@]}"; do (set -e; "$name") >"build/logs/$name.log" 2>&1 & pids+=($!); done
@@ -73,6 +79,7 @@ tail -1 build/logs/run_tests.log
 "$PY" scripts/collect_licenses.py >/dev/null
 rsync -a --delete build/engine/ build/backend/omnisort-backend/_internal/ollama/
 rsync -a --delete build/embedding/ build/backend/omnisort-backend/_internal/embedding/
+cp build/keyhelper build/backend/omnisort-backend/_internal/keyhelper
 # Fail here rather than ship a GPL encoder.
 if find build/backend -iname '*x265*' | grep -q .; then echo "x265 must not be shipped"; exit 1; fi
 

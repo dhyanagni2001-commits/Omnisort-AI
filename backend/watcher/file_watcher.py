@@ -11,11 +11,14 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
+from backend.answers.answers import Answerer
 from backend.ai.engine import EngineError, ModelUnavailable, OllamaEngine
+from backend.classifier.file_namer import FileNamer, clean_stem
 from backend.classifier.folder_chooser import FolderChooser, clean_folder_name
 from backend.classifier.image_classifier import ImageClassifier
 from backend.classifier.llm_classifier import LLMClassifier
@@ -32,7 +35,9 @@ from backend.policy_engine.policy_engine import PolicyEngine
 from backend.processor.doc_process import DocxProcessor
 from backend.processor.pdf_process import PDFProcessor
 from backend.processor.text_process import TextProcessor
+from backend.reminders.dates import KINDS, DateFinder, day_comes_first
 from backend.sensitive_detection.sensitive import CONTACT_TYPES, SensitiveDetector
+from backend.vault.vault import Vault, VaultError
 
 SUPPORTED_EXTENSIONS = {
     "image":        {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".tif", ".tiff", ".bmp"},
@@ -63,6 +68,8 @@ SF_DATALESS = 0x40000000    # macOS flag for iCloud files that are not downloade
 MIN_IMAGE_TEXT = 40         # Fewer characters than this are treated as a plain photo
 QUIET_SECONDS = 3
 RESCAN_SECONDS = 600
+# Days before a date at which to notify. A bill needs less warning than a passport.
+NOTICE_DAYS = {"expires": (60, 14, 1), "renews": (30, 7, 1), "payment due": (7, 1)}
 
 _lock_fd = None
 
@@ -107,11 +114,14 @@ class _Handler(FileSystemEventHandler):
 class FileWatcher:
     """Owns the pipeline, the folder observer, the preview job and all user actions."""
 
-    def __init__(self, settings=None, engine=None):
+    def __init__(self, settings=None, engine=None, vault=None):
         self.logger = Logger()
         db.init_db()
         self.ocr_extractor = None
         self.engine = engine or OllamaEngine(on_change=self._model_changed)
+        self.vault = vault or Vault(on_change=lambda: events.publish({"type": "status"}))
+        self.answerer = Answerer(self.engine)
+        self.date_finder = DateFinder(self.engine, day_comes_first())
         self._submitted = set()
         self._lock = threading.Lock()
         self._settings_lock = threading.RLock()
@@ -141,9 +151,10 @@ class FileWatcher:
         self.ocr_extractor = self.ocr_extractor or OCRExtractor(settings["tesseract_path"] or None)
         self.pdf_processor = PDFProcessor(self.ocr_extractor, settings["ocr_max_pages"])
         self.policy_engine = PolicyEngine(settings["sensitive_route_types"])
-        self.file_organizer = FileOrganizer(settings["output_folder"], self.logger)
+        self.file_organizer = FileOrganizer(settings["output_folder"], self.logger, self.vault)
         self.folder_chooser = FolderChooser(
             LLMClassifier(self.engine), self.file_organizer.output_folder, settings["instructions"])
+        self.file_namer = FileNamer(self.engine)
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -156,6 +167,9 @@ class FileWatcher:
             raise RuntimeError("Another OmniSort instance is already running.")
         # An unfinished preview from an earlier run is out of date.
         db.clear_pending("preview")
+        db.clean_passages(self.config["answer_questions"])
+        if self.vault.enabled:  # Finish encrypting if that was interrupted.
+            threading.Thread(target=self._protect_all, args=(True,), daemon=True).start()
         if self.config["setup_complete"] and not self.config["paused"]:
             self._start_watching()
 
@@ -166,6 +180,7 @@ class FileWatcher:
         self._executor.shutdown(wait=True, cancel_futures=True)
         if self._preview_thread:
             self._preview_thread.join(timeout=30)
+        self.vault.lock()
         self.engine.stop()
         self.logger.log("Stopped")
 
@@ -221,6 +236,8 @@ class FileWatcher:
             before = set(self.watch_folders)
             self._stop_watching()
             self.configure(save_settings(changes))
+            if changes.get("answer_questions") is False:
+                db.clean_passages(keep_any=False)
             if self.config["setup_complete"]:
                 added = [f for f in self.watch_folders if f not in before]
                 self._ignore_existing(added)
@@ -345,7 +362,7 @@ class FileWatcher:
             "path": path, "filename": name, "extension": ext, "file_type": file_type,
             "file_size": info.st_size, "mtime_ns": info.st_mtime_ns, "state": "ready",
             "folder": None, "reason": "", "sensitive_types": [], "is_sensitive": False,
-            "is_duplicate": False, "embedding": None,
+            "is_duplicate": False, "embedding": None, "new_name": None, "reminder": None,
             "file_hash": file_hash or self.duplicate_detector.calculate_file_hash(path),
         }
 
@@ -391,6 +408,7 @@ class FileWatcher:
             found[key] = found.get(key, 0) + count
         result["sensitive_types"] = sorted(found)
         if self.policy_engine.is_sensitive(found):
+            self._find_date(result, text, sensitive=True)
             return self._mark_sensitive(result, found)
 
         # Embedded once here; used for similar files, corrections and search.
@@ -419,12 +437,23 @@ class FileWatcher:
         result.update(folder=answer["folder"], reason=answer["reason"])
         if answer["sensitive"]:
             if self.policy_engine.is_sensitive({"ai_flagged"}):
+                self._find_date(result, text, sensitive=True)
                 return self._mark_sensitive(result, {**found, "ai_flagged": 1}, answer["reason"])
             # The user turned AI flags off, and the model named no topic.
             result.update(state="review", folder=None)
         elif answer["unsure"] or not answer["folder"]:
             result["state"] = "review"
+        elif self.config["rename_unclear"]:
+            result["new_name"] = self.file_namer.suggest(name, title, text)
+        self._find_date(result, text)
+        if self.config["answer_questions"]:
+            self.answerer.index(result["file_hash"], result["new_name"] or name, text)
         return result
+
+    def _find_date(self, result, text, sensitive=False):
+        if self.config["reminders"]:
+            found = self.date_finder.find(result["filename"], text, sensitive)
+            result["reminder"] = (found[0], found[1].isoformat()) if found else None
 
     @staticmethod
     def _types(value):
@@ -444,8 +473,8 @@ class FileWatcher:
 
     # ── step 2: apply ────────────────────────────────────────────────────────
 
-    def apply(self, analysis, folder=None, batch_id=None):
-        """Move an analysed file. `folder` overrides the proposal."""
+    def apply(self, analysis, folder=None, batch_id=None, name=None):
+        """Move an analysed file. `folder` and `name` override the proposal."""
         path = analysis["path"]
         info = _regular_file(path)
         if info is None:
@@ -454,13 +483,17 @@ class FileWatcher:
             raise ValueError("The file changed since it was checked")
         folder = folder or analysis["folder"]
         is_duplicate = analysis["is_duplicate"] and folder in ("Duplicates", "Sensitive")
+        # A name made from the content of a sensitive file could reveal what is in it.
+        if name is None and folder not in ("Duplicates", "Sensitive"):
+            name = analysis.get("new_name")
         file_id, dest = self.file_organizer.sort(path, folder, {
             "extension": analysis["extension"], "file_size": analysis["file_size"],
             "file_hash": analysis["file_hash"], "is_duplicate": int(is_duplicate),
             "is_sensitive": int(folder == "Sensitive"),
             "sensitive_types": json.dumps(analysis["sensitive_types"]),
             "embedding": analysis.get("embedding"), "reason": analysis["reason"],
-        }, batch_id)
+            "reminder": None if is_duplicate else analysis.get("reminder"),
+        }, batch_id, name)
         metrics.record_file_processed(is_duplicate=is_duplicate)
         self.logger.log(f"Sorted: {analysis['filename']} → {folder}")
         events.publish({"type": "file_processed", "id": file_id, "filename": analysis["filename"],
@@ -550,7 +583,7 @@ class FileWatcher:
     def apply_preview(self, choices):
         """
         Move the approved files, leave all others alone from now on, and start watching.
-        `choices` is a list of {"path", "folder"}.
+        `choices` is a list of {"path", "folder", "name"}. Without a name, the suggestion is used.
         """
         self._preview_stop.set()
         if self._preview_thread:
@@ -568,10 +601,11 @@ class FileWatcher:
                 continue
             try:
                 folder = self._user_folder(choice.get("folder") or analysis["folder"])
+                name = self._user_name(choice["name"], row["path"]) if choice.get("name") else None
                 # Someone may have replaced the file while the preview was open.
                 if self.duplicate_detector.calculate_file_hash(row["path"]) != analysis["file_hash"]:
                     raise ValueError("The file changed since the preview")
-                self.apply(analysis, folder, batch_id)
+                self.apply(analysis, folder, batch_id, name)
                 self._learn(analysis, folder)
                 moved += 1
             except (OSError, ValueError) as e:
@@ -582,6 +616,7 @@ class FileWatcher:
             self._stop_watching()
             self._ignore_existing(self.watch_folders, keep=[a["path"] for a in waiting])
             db.clear_pending("preview")
+            db.clean_passages()
             self.config = {**self.config, "setup_complete": True}
             save_settings({"setup_complete": True})
             if not self.config["paused"]:
@@ -598,6 +633,18 @@ class FileWatcher:
         existing = {f[0].lower(): f[0] for f in self.folder_chooser.folders()}
         fixed = {"sensitive": "Sensitive", "duplicates": "Duplicates"}
         return fixed.get(cleaned.lower()) or existing.get(cleaned.lower()) or cleaned
+
+    @staticmethod
+    def _user_name(name, path):
+        """The user's name for a file. The extension always stays the same."""
+        old = os.path.basename(path)
+        if name == old:
+            return old
+        extension = os.path.splitext(old)[1]
+        stem = clean_stem(name, extension)
+        if not stem:
+            raise ValueError("Choose a valid file name")
+        return stem + extension
 
     @staticmethod
     def _learn(analysis, folder):
@@ -656,6 +703,80 @@ class FileWatcher:
                      "embedding": row["embedding"]}, folder)
         events.publish({"type": "status"})
 
+    def rename(self, file_id, name):
+        """Give a sorted file another name."""
+        row = db.get_file(file_id)
+        self.file_organizer.rename(file_id, self._user_name(name, row["original_path"]))
+        events.publish({"type": "status"})
+
+    # ── dates ────────────────────────────────────────────────────────────────
+
+    def set_reminder(self, file_id, kind, day):
+        if kind not in KINDS:
+            raise ValueError("Unknown kind of date")
+        if not db.get_file(file_id):
+            raise LookupError("File not found")
+        db.set_reminder(file_id, kind, date.fromisoformat(day).isoformat())
+
+    def due_notices(self, today=None):
+        """Dates that have come close since the last call. Each stage is reported once."""
+        if not self.config["reminders"]:
+            return []
+        today, result = today or date.today(), []
+        for row in db.get_reminders():
+            days = (date.fromisoformat(row["date"]) - today).days
+            stage = min((n for n in NOTICE_DAYS[row["kind"]] if 0 <= days <= n), default=None)
+            if stage is not None and (row["notified"] is None or stage < row["notified"]):
+                db.mark_notified(row["id"], stage)
+                # Notifications can appear on a locked screen.
+                name = "A sensitive file" if row["is_sensitive"] else row["filename"]
+                result.append({"id": row["id"], "name": name, "kind": row["kind"], "date": row["date"], "days": days})
+        return result
+
+    # ── encryption of the Sensitive folder ───────────────────────────────────
+
+    def finish_encryption_setup(self, confirmation):
+        self.vault.finish_setup(confirmation)
+        threading.Thread(target=self._protect_all, args=(True,), daemon=True).start()
+
+    def _protect_all(self, encrypt):
+        """Encrypt or decrypt every file in Sensitive. Returns the problems."""
+        problems = []
+        for file_id in db.get_protectable(encrypted=not encrypt):
+            if self._stopping.is_set():
+                break
+            try:
+                self.file_organizer.protect(file_id, encrypt)
+            except LookupError:
+                pass
+            except FileNotFoundError:
+                pass    # Deleted or moved in Finder; nothing left to protect.
+            except (OSError, ValueError) as e:
+                name = (db.get_file(file_id) or {}).get("filename", "?")
+                problems.append(f"{name}: {e}")
+                self.logger.error(f"Could not {'encrypt' if encrypt else 'decrypt'} {name}: {e}")
+                events.publish({"type": "error", "filename": name, "error": str(e)})
+        events.publish({"type": "status"})
+        return problems
+
+    def turn_off_encryption(self):
+        """Decrypt everything first. If any file fails, encryption stays on and the key is kept."""
+        self.vault.unlock("decrypt your Sensitive folder")
+        with self.file_organizer.lock:  # No new file may be encrypted in between.
+            problems = self._protect_all(False)
+            if problems:
+                raise VaultError(f"Encryption is still on. {problems[0]}")
+            self.vault.remove()
+
+    def open_path(self, file_id):
+        """A path to open in another app. For an encrypted file, a temporary read-only copy."""
+        row = db.get_file(file_id)
+        if not row or not row["destination_path"] or not os.path.isfile(row["destination_path"]):
+            raise FileNotFoundError("The file was moved or deleted outside OmniSort")
+        if not row["encrypted"]:
+            return row["destination_path"]
+        return self.vault.view(file_id, row["destination_path"], row["filename"])
+
     def undo_files(self, file_ids):
         restored, failed = 0, []
         for file_id in file_ids:
@@ -678,5 +799,6 @@ class FileWatcher:
             "watching": self.running, "watch_folders": self.watch_folders,
             "output_folder": self.file_organizer.output_folder, "model": self.engine.status(),
             "ocr_available": self.ocr_extractor.available, "preview": self.preview_status(),
+            "vault": self.vault.status(), "answer_questions": self.config["answer_questions"],
             "waiting": counts.get("waiting_ai", 0), "review": counts.get("review", 0),
         }

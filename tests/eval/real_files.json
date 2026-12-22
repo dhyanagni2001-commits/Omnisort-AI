@@ -1,0 +1,1906 @@
+[
+{
+"id": "000.pdf",
+"topic": "machine learning",
+"name": "2612.29437v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29437v1",
+"sha256": "f0b9563c15ad40c70b9292a2cc884a6c1fcd4a7e0f670336ea75cef038b407c4"
+},
+{
+"id": "001.pdf",
+"topic": "machine learning",
+"name": "2612.29416v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29416v1",
+"sha256": "0f1a244160cbab727aad674430c89f088ef5b2ac022ef0e20556b69e9f6c9ce9"
+},
+{
+"id": "002.pdf",
+"topic": "machine learning",
+"name": "2612.29397v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29397v1",
+"sha256": "a94633b59870cde845368316ff35f44a26a5f52b645fe8e2a7710f3808a6411c"
+},
+{
+"id": "003.pdf",
+"topic": "machine learning",
+"name": "2612.29390v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29390v1",
+"sha256": "4db1ce55167603bd9cc06629485b4761f6319c12ac85bbe149e862a20a4844cd"
+},
+{
+"id": "004.pdf",
+"topic": "machine learning",
+"name": "2612.29385v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29385v1",
+"sha256": "f627ebc95cbec9022fb869923881bbe20abb7b48e4947cfe80b9f4e2e6d1c12f"
+},
+{
+"id": "005.pdf",
+"topic": "machine learning",
+"name": "2612.29360v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29360v1",
+"sha256": "7d90ca62cb9a42365e259ddf4d411ca2043a11eb90943aa13de1a7779a5f7eca"
+},
+{
+"id": "006.pdf",
+"topic": "machine learning",
+"name": "2612.29341v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29341v1",
+"sha256": "a0b033c2260156b4da11ea7f0cc0638dac235e2ffa0c868be2fd0575b81a268d"
+},
+{
+"id": "007.pdf",
+"topic": "machine learning",
+"name": "2612.29311v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29311v1",
+"sha256": "daf121810de80c81060361391dcae11913529844076b27954c5521219eb82f81"
+},
+{
+"id": "008.pdf",
+"topic": "machine learning",
+"name": "2612.29300v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29300v1",
+"sha256": "6e4a9b11e5d641c0ea382f657cbb506e93490c4084b359c356a4ff99da326597"
+},
+{
+"id": "009.pdf",
+"topic": "machine learning",
+"name": "2612.29214v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29214v1",
+"sha256": "a2daf94bdad1f127d9cbad86da510b3be3f94c37ba464094a02c1a003a776782"
+},
+{
+"id": "010.pdf",
+"topic": "machine learning",
+"name": "2612.29209v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29209v1",
+"sha256": "4e01a7dafe42275e145df72850d41e45c4ec99cdf78ce20a47bbcfc6565fc4bd"
+},
+{
+"id": "011.pdf",
+"topic": "machine learning",
+"name": "2612.29203v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29203v1",
+"sha256": "54caa32aec5ea4ed5db628038e2a8c08e1ce06af588b972dc1250a48e837fea6"
+},
+{
+"id": "012.pdf",
+"topic": "biology",
+"name": "2612.25540v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.25540v1",
+"sha256": "b4d7cbfff0c503cfdca88cca02dd3dcf7ea9e042f44f59b4b601d82382ee11f4"
+},
+{
+"id": "013.pdf",
+"topic": "biology",
+"name": "2612.19563v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.19563v1",
+"sha256": "43f281343fe2f2a969ca67b34a3006ba5d8957a114955bf27319d270abbdcbeb"
+},
+{
+"id": "014.pdf",
+"topic": "biology",
+"name": "2612.18528v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.18528v1",
+"sha256": "322d5f95d90dc907ab7f754bc53fefb5f6c6e50abd4a2c8d95150bbd748b3c61"
+},
+{
+"id": "015.pdf",
+"topic": "biology",
+"name": "2612.17687v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.17687v1",
+"sha256": "b78c1fe389ca5626653df9354913fef510fd40fc5535d6aa779b8d6f61c35f78"
+},
+{
+"id": "016.pdf",
+"topic": "biology",
+"name": "2612.18600v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.18600v1",
+"sha256": "1ec85eeadb2d2448da329be5694dae44737b88ae9124fb1123379cf34bfda40e"
+},
+{
+"id": "017.pdf",
+"topic": "biology",
+"name": "2612.15732v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.15732v1",
+"sha256": "c1846e4e627e39176ae76f3168854a839db8e6fe89b74aa652e4f85d47739e7c"
+},
+{
+"id": "018.pdf",
+"topic": "biology",
+"name": "2612.13346v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.13346v1",
+"sha256": "7478775eb8bf85f2157d414f400b93a918d905be618f801133be0e72f0559e3d"
+},
+{
+"id": "019.pdf",
+"topic": "biology",
+"name": "2612.13125v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.13125v1",
+"sha256": "9668d0792aed4053f41d2827b3cc8fe8dd3b8d04cd0b41807cca727ee8a28d97"
+},
+{
+"id": "020.pdf",
+"topic": "biology",
+"name": "2612.19154v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.19154v1",
+"sha256": "c6d03f986bb75ca4e7f53e8ea8c47fdd4d7cefb0fb63ba584111b5fe3c41f7e3"
+},
+{
+"id": "021.pdf",
+"topic": "biology",
+"name": "2612.12074v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.12074v1",
+"sha256": "659ff11f67870927577b29bbe9598debcace2160454e67f7fbbec5d538a0f4ed"
+},
+{
+"id": "022.pdf",
+"topic": "biology",
+"name": "2612.08990v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.08990v1",
+"sha256": "20acb4b9e1607343ea728861d9dc58a613e274f1bbae235d35366305744db3be"
+},
+{
+"id": "023.pdf",
+"topic": "biology",
+"name": "2612.07703v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.07703v1",
+"sha256": "1a81eb014e7b9186dbd42915e23e04361f80d47d9107fa5a03846dc43bbee720"
+},
+{
+"id": "025.pdf",
+"topic": "astronomy",
+"name": "2612.29432v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29432v1",
+"sha256": "e5b7c7fde95ffcfef2a7aca4b9fd099180e7407cb9c1d3926b9c84eb6035391e"
+},
+{
+"id": "026.pdf",
+"topic": "astronomy",
+"name": "2612.29414v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29414v1",
+"sha256": "caf47455be4f3d1da71b68749dcf6bd4b81d87d8a89a2a06077c6cbfb874198b"
+},
+{
+"id": "027.pdf",
+"topic": "astronomy",
+"name": "2612.29369v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29369v1",
+"sha256": "2c888d7ed5bc8e1f0de180449154013e9ef2500b8d81b92f73f77779dfb43fdf"
+},
+{
+"id": "028.pdf",
+"topic": "astronomy",
+"name": "2612.29317v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29317v1",
+"sha256": "dd0ac0c2da675eb062512983a0c71b5eeb38588c53b647284ece325331a2f562"
+},
+{
+"id": "029.pdf",
+"topic": "astronomy",
+"name": "2612.29290v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29290v1",
+"sha256": "a071deb7c84e16e9d960903fa6817b855426d966f4baa13de6f981287a3ef15f"
+},
+{
+"id": "030.pdf",
+"topic": "astronomy",
+"name": "2612.29289v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29289v1",
+"sha256": "72272df11a9b596468e7dd2c7996b76230ef9ae11136b4448c3533c3a9b788d7"
+},
+{
+"id": "031.pdf",
+"topic": "astronomy",
+"name": "2612.29260v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29260v1",
+"sha256": "5330254a9aabf91fc88124c29842516d5d9be9ac78c119e1a384044f01d707cb"
+},
+{
+"id": "033.pdf",
+"topic": "astronomy",
+"name": "2612.29174v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29174v1",
+"sha256": "3f04cfb098767874884b30cdf262ee7e9845d841353e2a1be43251171d4e86fc"
+},
+{
+"id": "035.pdf",
+"topic": "astronomy",
+"name": "2612.29135v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29135v1",
+"sha256": "82876454a8d28aa5a0383f670c6ee823905655a3d996b2a1a73138624a79bb10"
+},
+{
+"id": "036.pdf",
+"topic": "economics",
+"name": "2612.29231v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29231v1",
+"sha256": "beab2016a45b648367f9e16a47bcca39df0f40858e34a046bfd49d2fcbefbfc4"
+},
+{
+"id": "037.pdf",
+"topic": "economics",
+"name": "2612.29189v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29189v1",
+"sha256": "b22c3072825db825bf15eebe3daf2807114161de40219102fbe5bd1903609528"
+},
+{
+"id": "038.pdf",
+"topic": "economics",
+"name": "2612.29086v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29086v1",
+"sha256": "af9e61c9ab829c2189df32a4cefae264332842986f9e446617dfcc1736300744"
+},
+{
+"id": "039.pdf",
+"topic": "economics",
+"name": "2612.28958v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28958v1",
+"sha256": "df46c8e48cebc0f08b91c89a586926ac782135ea37ee392d91cbb1fc3ae8e579"
+},
+{
+"id": "040.pdf",
+"topic": "economics",
+"name": "2612.28439v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28439v1",
+"sha256": "59d5ae56f01a37e1dab8c3acf2ab9bf898389eadb3a5b1ac4e9b53877b125b7c"
+},
+{
+"id": "041.pdf",
+"topic": "economics",
+"name": "2612.26923v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.26923v1",
+"sha256": "108e283885d981a0284b2f82524ca3be70b2b4759dca4957f5f34b731167be9c"
+},
+{
+"id": "043.pdf",
+"topic": "economics",
+"name": "2612.24576v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.24576v1",
+"sha256": "6e70fc09d027923835f9563771ab53550ac2bd518f7c59999252ff8e2b7c8858"
+},
+{
+"id": "044.pdf",
+"topic": "economics",
+"name": "2612.24383v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.24383v1",
+"sha256": "cb61c53ea06a8eb38d33e7faf81e61a65e3cafe75e8baadc5c4b539a7c33dbce"
+},
+{
+"id": "045.pdf",
+"topic": "economics",
+"name": "2612.24046v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.24046v1",
+"sha256": "425e64c1de73ae2ba836ff930c498ba585b282aa38b0f5ef44c494813f2297ac"
+},
+{
+"id": "046.pdf",
+"topic": "economics",
+"name": "2612.23469v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.23469v1",
+"sha256": "d3c220de813f1935259bae06c0e8948f1a5a2c91d85325682c67fb447597ba21"
+},
+{
+"id": "047.pdf",
+"topic": "economics",
+"name": "2612.23319v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.23319v1",
+"sha256": "8112df500c7149d6d32a9d437d9e1319bec40749605071d569b56b909e1c413f"
+},
+{
+"id": "048.pdf",
+"topic": "quantum physics",
+"name": "2612.29440v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29440v1",
+"sha256": "ea615551e1fca63dcd2bf9a8bf7fe837028c386debc9cdf18dfe50f788c7793a"
+},
+{
+"id": "049.pdf",
+"topic": "quantum physics",
+"name": "2612.29436v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29436v1",
+"sha256": "6978b35558c1b2eff71a81332bcfb2bcfe591de2015e5e43cc104ce1ccdffa66"
+},
+{
+"id": "051.pdf",
+"topic": "quantum physics",
+"name": "2612.29412v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29412v1",
+"sha256": "720ffc675641fd95ae95af806ef1f87a3524fb669368a433a49ccd05b8201bc4"
+},
+{
+"id": "052.pdf",
+"topic": "quantum physics",
+"name": "2612.29409v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29409v1",
+"sha256": "35e36ff334b2735189c0c03defdc956b30e9fc0224d434c5af7829956029d854"
+},
+{
+"id": "053.pdf",
+"topic": "quantum physics",
+"name": "2612.29389v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29389v1",
+"sha256": "f9479b8e47aa5d7aed82b97c6fd6ada99f0ae24683e31c0c4cb20ba558331f65"
+},
+{
+"id": "054.pdf",
+"topic": "quantum physics",
+"name": "2612.29388v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29388v1",
+"sha256": "f0838279fd02fca68312d6dc31f5306d2901b0c839f6e1ea939e04390e710c42"
+},
+{
+"id": "055.pdf",
+"topic": "quantum physics",
+"name": "2612.29371v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29371v1",
+"sha256": "51345ccf906082d90d9cefe79024b0a3a84cc3e771868248fbfa20bb041f111b"
+},
+{
+"id": "056.pdf",
+"topic": "quantum physics",
+"name": "2612.29370v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29370v1",
+"sha256": "69571f44079dc29039acd650b7bba133ddf7e1fbb2002926d851de9a1535eed6"
+},
+{
+"id": "057.pdf",
+"topic": "quantum physics",
+"name": "2612.29365v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29365v1",
+"sha256": "ec3cb173fb65564fb628a4b5657c40b5b4a4279c24856bb14d4800835486b8b4"
+},
+{
+"id": "058.pdf",
+"topic": "quantum physics",
+"name": "2612.29357v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29357v1",
+"sha256": "e9e941d0b514b152fdd9e597ad4299951c7c30e6b4f78cc246e65fe1c9aff3a3"
+},
+{
+"id": "059.pdf",
+"topic": "quantum physics",
+"name": "2612.29350v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29350v1",
+"sha256": "90f27125524776cc749eb62f438f9861a89a69f35216475368042a88e66ae05c"
+},
+{
+"id": "060.pdf",
+"topic": "mathematics",
+"name": "2612.29402v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29402v1",
+"sha256": "4e4eea0c6c7c8f03eaff439c58425352e472c969b2613b7dfcbaa4c187aa7e79"
+},
+{
+"id": "061.pdf",
+"topic": "mathematics",
+"name": "2612.29376v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29376v1",
+"sha256": "616c201d8e5264833316531c8c88bd4d813e08c6c4a8d53ec1dbebb8c9965c80"
+},
+{
+"id": "062.pdf",
+"topic": "mathematics",
+"name": "2612.29355v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29355v1",
+"sha256": "ad4646429d1d8ad62f4b1f2a1ef58bf7ddb5cb725dad040091d95ab6541ae1d8"
+},
+{
+"id": "063.pdf",
+"topic": "mathematics",
+"name": "2612.29321v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29321v1",
+"sha256": "6d0ec865199c62e8653563e5fe27407cb9190aa4d5f6791443d77eaf859e12d0"
+},
+{
+"id": "064.pdf",
+"topic": "mathematics",
+"name": "2612.29268v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29268v1",
+"sha256": "47c6409adbd64d64840101eea64a1b5503e79d82254c20ba9f5b946c85ac5412"
+},
+{
+"id": "065.pdf",
+"topic": "mathematics",
+"name": "2612.29266v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29266v1",
+"sha256": "1d1e42a2cf17dc6ac6875adb7e972c6d6f88f9a3c456604a0bb1ad09a76968e3"
+},
+{
+"id": "066.pdf",
+"topic": "mathematics",
+"name": "2612.29229v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29229v1",
+"sha256": "8bfd0cb9ec7c7b06a11025fca124888246981fc6f3e79b0337f8bc50a88e4107"
+},
+{
+"id": "067.pdf",
+"topic": "mathematics",
+"name": "2612.29225v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29225v1",
+"sha256": "747797ffe40c41f9342f4e89d545e47cf4bd85a25c6cb4434ced41ce6e0f8bd0"
+},
+{
+"id": "068.pdf",
+"topic": "mathematics",
+"name": "2612.29223v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29223v1",
+"sha256": "63f75fa8471d806f181ebeb1bdb544c322d5cb85dfc8ec3665028fc14dca7709"
+},
+{
+"id": "069.pdf",
+"topic": "mathematics",
+"name": "2612.29208v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29208v1",
+"sha256": "9ed06ba8c8753691397183c5a50f8572fe6280d14a5248adf60f48d684781a3f"
+},
+{
+"id": "070.pdf",
+"topic": "mathematics",
+"name": "2612.29186v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29186v1",
+"sha256": "22bd9a7569ce59c724a34b4856f18c79d0f04c202fbf2f4ee3d846bc5ae707db"
+},
+{
+"id": "071.pdf",
+"topic": "mathematics",
+"name": "2612.29060v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29060v1",
+"sha256": "0953fe6fc1c285cfe50de0c0d3a63b22f7423888a1896629f20a81ef06fd1195"
+},
+{
+"id": "072.pdf",
+"topic": "security",
+"name": "2612.29325v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29325v1",
+"sha256": "f4f05fab41b3361a62ecc4347a45581bf4fac8ed06d9c973b69258d0044d7e62"
+},
+{
+"id": "073.pdf",
+"topic": "security",
+"name": "2612.29134v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29134v1",
+"sha256": "6e6967667dd01abba306125e3160be5b9f7f97dd73269892cacac2c5c3b01f35"
+},
+{
+"id": "074.pdf",
+"topic": "security",
+"name": "2612.29095v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29095v1",
+"sha256": "362a7f4739ef40fd3b21b7dd2bd2c810256a37c1bd2f1e5068f7768d20a5b236"
+},
+{
+"id": "075.pdf",
+"topic": "security",
+"name": "2612.29063v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.29063v1",
+"sha256": "adfb1f14b2c13b648170eed06aedffbb56fdacf0b9f82d87bf3f91faf7e402a4"
+},
+{
+"id": "076.pdf",
+"topic": "security",
+"name": "2612.28960v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28960v1",
+"sha256": "5b9565e9ea185d7be9df9b9e763f5e829ddba54d0ac2958d84d57cf35df58b9e"
+},
+{
+"id": "077.pdf",
+"topic": "security",
+"name": "2612.28856v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28856v1",
+"sha256": "207b8d54e5cf4d6c5dd1f3d4d3595ff988e6492f055e92388863e350168ab9e2"
+},
+{
+"id": "078.pdf",
+"topic": "security",
+"name": "2612.28787v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28787v1",
+"sha256": "9bf947bc69244f96df7103af64a1eb28a43fbd15f2241ebf2cce0f88c6af0b82"
+},
+{
+"id": "079.pdf",
+"topic": "security",
+"name": "2612.28778v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28778v1",
+"sha256": "6e6a227d014a620923461ecb82b4d9f00f83de4b3fb6b3b3667024c7bb445f37"
+},
+{
+"id": "080.pdf",
+"topic": "security",
+"name": "2612.28757v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28757v1",
+"sha256": "ebe1b5bfb7d201452759ab84511958b784c8051e3d877d36ed56f87330bd5078"
+},
+{
+"id": "081.pdf",
+"topic": "security",
+"name": "2612.28701v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28701v1",
+"sha256": "b098c8753f6d148fb7d1f2cc80fe4f85f1261559af03bad0ce81e010f01a45e5"
+},
+{
+"id": "082.pdf",
+"topic": "security",
+"name": "2612.28644v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28644v1",
+"sha256": "a5d196f464048c8168e9b6137ff1437e58c2a5945a8ba7216f59422658acd78a"
+},
+{
+"id": "083.pdf",
+"topic": "security",
+"name": "2612.28569v1.pdf",
+"url": "https://export.arxiv.org/pdf/2612.28569v1",
+"sha256": "d36e4d4ab2edf17d2c4ba94dbd5e954ff98d6dac5514cc4023128aa63f129f7e"
+},
+{
+"id": "084.pptx",
+"topic": "machine learning",
+"name": "2021_NOAA_AI_workshop.pptx",
+"url": "https://zenodo.org/api/records/5533591/files/2021_NOAA_AI_workshop.pptx/content",
+"sha256": "1532135cb8668334d7b1931fdd8678b4d9b4da941812052859c8a26b189aa6c0"
+},
+{
+"id": "085.pptx",
+"topic": "machine learning",
+"name": "Data Management makes machine learning easier (HMC Conference).pptx",
+"url": "https://zenodo.org/api/records/15494367/files/Data%20Management%20makes%20machine%20learning%20easier%20(HMC%20Conference).pptx/content",
+"sha256": "0266d2a713ac00d6bfdb9fd2483af140f86f16f1a3e5cc5d920269057583b604"
+},
+{
+"id": "086.pptx",
+"topic": "machine learning",
+"name": "Introduction to Spark for Machine Learning.pptx",
+"url": "https://zenodo.org/api/records/4749453/files/Introduction%20to%20Spark%20for%20Machine%20Learning.pptx/content",
+"sha256": "d345bd34d3e2f05a812d2f1895149098643ecf5fcceb933f04c1557160849138"
+},
+{
+"id": "087.pptx",
+"topic": "machine learning",
+"name": "workshop_ppt.pptx",
+"url": "https://zenodo.org/api/records/3865775/files/workshop_ppt.pptx/content",
+"sha256": "2b32230d5b516c1d67dd96a70a869c32384e2a3c58f338dd96c0fb1de3acab71"
+},
+{
+"id": "088.pptx",
+"topic": "machine learning",
+"name": "20241021_hupo.pptx",
+"url": "https://zenodo.org/api/records/14330466/files/20241021_hupo.pptx/content",
+"sha256": "fc431048e6aae386b7ea73de19027c84d3c209e4caa834d0b4464bc9ca506ebf"
+},
+{
+"id": "089.pptx",
+"topic": "machine learning",
+"name": "ml-for-ontologies.pptx",
+"url": "https://zenodo.org/api/records/3609845/files/ml-for-ontologies.pptx/content",
+"sha256": "5b9556543530c1e90fc1be68c544fa3091860360039e88109f5a924736893427"
+},
+{
+"id": "090.pptx",
+"topic": "machine learning",
+"name": "Ivan_UKDS_DaRT_EDDI_FINAL.pptx",
+"url": "https://zenodo.org/api/records/10474626/files/Ivan_UKDS_DaRT_EDDI_FINAL.pptx/content",
+"sha256": "b83f04c82caed30a41b2e0c0f831704d899749c2d0be7343a7b2ad3cd7d7537a"
+},
+{
+"id": "091.pptx",
+"topic": "climate",
+"name": "ICTP Summer School 2023_CLEWs PPT presentation by Thomas.pptx",
+"url": "https://zenodo.org/api/records/8139704/files/ICTP%20Summer%20School%202023_CLEWs%20PPT%20presentation%20by%20Thomas.pptx/content",
+"sha256": "f6a95f32769dcf65b06d79531770c2ebdb547e0583a870bab4bd59cd4876e41c"
+},
+{
+"id": "092.pptx",
+"topic": "climate",
+"name": "ADVANCE_WP7_20231213_Vulnerability - Youth affected by climate change.pptx",
+"url": "https://zenodo.org/api/records/10623955/files/ADVANCE_WP7_20231213_Vulnerability%20-%20Youth%20affected%20by%20climate%20change.pptx/content",
+"sha256": "809777f16993889645b39205bd2577ae696d9d8dd9728806376372c7a052b4c5"
+},
+{
+"id": "093.pptx",
+"topic": "climate",
+"name": "IIASA-ECE-EERAdata-ws4.pptx",
+"url": "https://zenodo.org/api/records/6361259/files/IIASA-ECE-EERAdata-ws4.pptx/content",
+"sha256": "c93d7d3021a7fc4193c26a9d53fab98254b62384446f6ab828f52abe4881d05b"
+},
+{
+"id": "094.pptx",
+"topic": "climate",
+"name": "Climate change projects and youth engagement_ Empowerment and contested knowledge.pptx",
+"url": "https://zenodo.org/api/records/14846017/files/Climate%20change%20projects%20and%20youth%20engagement_%20Empowerment%20and%20contested%20knowledge.pptx/content",
+"sha256": "11910642df9959c0520e40288e468b46ac68e6b85320ee5fd3f81bfb809e5e2a"
+},
+{
+"id": "095.pptx",
+"topic": "climate",
+"name": "Summer School 2020.pptx",
+"url": "https://zenodo.org/api/records/3892627/files/Summer%20School%202020.pptx/content",
+"sha256": "9964a2d5f7d878e1ebcddec9a469a592c588b2c0726f9d4e1808d12475021688"
+},
+{
+"id": "096.pptx",
+"topic": "climate",
+"name": "Ripamonti_ECE2023_Corrected.pptx",
+"url": "https://zenodo.org/api/records/13982752/files/Ripamonti_ECE2023_Corrected.pptx/content",
+"sha256": "d16de92bdc9ea5bfb6287b87d4345b47fc72654ed8532505a2f26c90141f36e1"
+},
+{
+"id": "097.pptx",
+"topic": "climate",
+"name": "STORM_MellorPilotSiteMay17.pptx",
+"url": "https://zenodo.org/api/records/1194815/files/STORM_MellorPilotSiteMay17.pptx/content",
+"sha256": "12ba274921efd00caad5a5fe8f4c55734a818d2d18f0561b0efcfced3e8a72ae"
+},
+{
+"id": "098.pptx",
+"topic": "climate",
+"name": "AAR2-ÖAW-DEE-20251110.pptx",
+"url": "https://zenodo.org/api/records/17570794/files/AAR2-O%CC%88AW-DEE-20251110.pptx/content",
+"sha256": "c39c63412c8c4e506071ebe2d711432029a2c71e77377a832831d1e491c573e1"
+},
+{
+"id": "099.pptx",
+"topic": "astronomy",
+"name": "Astronony as an example for Open Science.pptx",
+"url": "https://zenodo.org/api/records/2625108/files/Astronony%20as%20an%20example%20for%20Open%20Science.pptx/content",
+"sha256": "88b0a7085d847746619462c26851843703a0751c6fb2c0793ed5dda234fbe82c"
+},
+{
+"id": "100.pptx",
+"topic": "astronomy",
+"name": "Khlopov_1615328706624_22-2-2021 - VENICE_SOLAR-NANO-UPDATED.pptx",
+"url": "https://zenodo.org/api/records/4748804/files/Khlopov_1615328706624_22-2-2021%20-%20VENICE_SOLAR-NANO-UPDATED.pptx/content",
+"sha256": "09e26a4711acaf872c2863f8a2181badc765028d5d3aacbf36fb9371fefe081f"
+},
+{
+"id": "101.pptx",
+"topic": "astronomy",
+"name": "IDCC22PaperPresentation_Stahlman.pptx",
+"url": "https://zenodo.org/api/records/6642932/files/IDCC22PaperPresentation_Stahlman.pptx/content",
+"sha256": "3343b997f6c147fdfa919469f301fa699c20ed10dd40e351dec67affb9421fe1"
+},
+{
+"id": "102.pptx",
+"topic": "astronomy",
+"name": "LISAVI_Presentation_v20140522_Coetzer_v7.pptx",
+"url": "https://zenodo.org/api/records/10996/files/LISAVI_Presentation_v20140522_Coetzer_v7.pptx/content",
+"sha256": "409e1f486cbb7692c69a29ffb5cacd0d84fc3ac28bc637b0720ca295106ef628"
+},
+{
+"id": "103.pptx",
+"topic": "astronomy",
+"name": "lisa9_nishtha_anilkumar_final.pptx",
+"url": "https://zenodo.org/api/records/4955608/files/lisa9_nishtha_anilkumar_final.pptx/content",
+"sha256": "02a01d2226d549f0ae813f6b49b5d49d2b3b76f77206928fee591e2025ef94ae"
+},
+{
+"id": "104.pptx",
+"topic": "astronomy",
+"name": "Steffen_Julie_Tapes and Papers.pptx",
+"url": "https://zenodo.org/api/records/4839077/files/Steffen_Julie_Tapes%20and%20Papers.pptx/content",
+"sha256": "cad3cf2a2868bb0d8cc44badf707b1fed8aad0aaf479e9daf05bf971202c3161"
+},
+{
+"id": "105.pptx",
+"topic": "astronomy",
+"name": "Stellar_Inspire_EPSC2026.pptx",
+"url": "https://zenodo.org/api/records/23895754/files/Stellar_Inspire_EPSC2026.pptx/content",
+"sha256": "b65e229b6a9e0b6e7ff00ef0e8077ab52eb4c3f8fd0f1f1fbb4fc93a02228ce4"
+},
+{
+"id": "106.pptx",
+"topic": "biology",
+"name": "20190604ProjectOrganizationGenomicsTUDelft.pptx",
+"url": "https://zenodo.org/api/records/3237895/files/20190604ProjectOrganizationGenomicsTUDelft.pptx/content",
+"sha256": "dd176abeb388e6121aa8ead1cc9d01856fef60d515e68ce8fb42627b7aef2e1e"
+},
+{
+"id": "107.pptx",
+"topic": "biology",
+"name": "Southan_BioIT_2021_Probes .pptx",
+"url": "https://zenodo.org/api/records/5774798/files/Southan_BioIT_2021_Probes%20.pptx/content",
+"sha256": "10f712d3d74af75e20e5e51402d7b8016f0a3749e914772a0f6f944ec1a113f1"
+},
+{
+"id": "108.pptx",
+"topic": "biology",
+"name": "Public Genomics Talk Cancer (1).pptx",
+"url": "https://zenodo.org/api/records/17828825/files/Public%20Genomics%20Talk%20Cancer%20(1).pptx/content",
+"sha256": "2d086501b622559c9c740bc6a5eeac5f67adb8e16b3ac7a87272897580b46708"
+},
+{
+"id": "109.pptx",
+"topic": "biology",
+"name": "GIFT2023_Presentation.pptx",
+"url": "https://zenodo.org/api/records/17583228/files/GIFT2023_Presentation.pptx/content",
+"sha256": "65d15ba7580dcc08a7df1cb9f63a71733870f2a9dba00fb9539a1f470bac1978"
+},
+{
+"id": "110.pptx",
+"topic": "security",
+"name": "AI_Cybersecurity.pptx",
+"url": "https://zenodo.org/api/records/19690207/files/AI_Cybersecurity.pptx/content",
+"sha256": "bd4a712fcc55afd1e1867019b749a597a60bb504a62dd782fd38a432e820feba"
+},
+{
+"id": "111.pptx",
+"topic": "security",
+"name": "michael.pptx",
+"url": "https://zenodo.org/api/records/7488590/files/michael.pptx/content",
+"sha256": "240eba580739c1b091c5ea5423598891f99172928a4858a49bcb0b635bafc91e"
+},
+{
+"id": "112.pptx",
+"topic": "security",
+"name": "Group 4 Day 2 Cybersecurity Action Plan.pptx",
+"url": "https://zenodo.org/api/records/18835764/files/Group%204%20Day%202%20Cybersecurity%20Action%20Plan.pptx/content",
+"sha256": "407b8d7bfb6dc6c1f72fef97b76b00dbda5b4a8d4ee49dbb80878d3d32426537"
+},
+{
+"id": "113.pptx",
+"topic": "security",
+"name": "Deumens-SC22-SIGHPC-SYSPROS-CMMC-NIST.pptx",
+"url": "https://zenodo.org/api/records/7320217/files/Deumens-SC22-SIGHPC-SYSPROS-CMMC-NIST.pptx/content",
+"sha256": "86e779eaa2722043c96dcac5813e31b05c83ad48443df35d7e8b5213120cddc0"
+},
+{
+"id": "114.pptx",
+"topic": "security",
+"name": "The Human Factor in CyberSecurity.pptx",
+"url": "https://zenodo.org/api/records/10782376/files/The%20Human%20Factor%20in%20CyberSecurity.pptx/content",
+"sha256": "86ea254800ff3c617c021d03fd40f6fef5c8d550450e0df7dae41b9dce68a9d1"
+},
+{
+"id": "115.pptx",
+"topic": "security",
+"name": "yoyok iccm stmm - bapak soedarmadji.pptx",
+"url": "https://zenodo.org/api/records/17946851/files/yoyok%20iccm%20stmm%20-%20bapak%20soedarmadji.pptx/content",
+"sha256": "4b054300e4f273df588a2addf2eff8e49e4bd0d8521b004ad7144427ca2341e9"
+},
+{
+"id": "116.pptx",
+"topic": "security",
+"name": "DfP 2019 slides_AC (1).pptx",
+"url": "https://zenodo.org/api/records/2792617/files/DfP%202019%20slides_AC%20(1).pptx/content",
+"sha256": "f5b74706efa8126669111b08c6a10c629f5168f582036b65cea49163552d9da8"
+},
+{
+"id": "117.pptx",
+"topic": "security",
+"name": "SUBMISSION PPT 1.pptx",
+"url": "https://zenodo.org/api/records/18935923/files/SUBMISSION%20PPT%201.pptx/content",
+"sha256": "c1542a0a41406af585b62340dba9691d7c19562c36681afd621feb7a94d19a83"
+},
+{
+"id": "118.pdf",
+"topic": "tax",
+"name": "fw4.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/fw4.pdf",
+"sha256": "46313fcddfb5c3f0d842c79f9a511e1aa61f5c561f02f7f29ed8e55aa43c269f"
+},
+{
+"id": "119.pdf",
+"topic": "tax",
+"name": "f1040.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f1040.pdf",
+"sha256": "b9c7d6f6027374fdd5dc4688bd9c8b1098084fabe719910aa2607c8e897ee2ef"
+},
+{
+"id": "120.pdf",
+"topic": "tax",
+"name": "fw9.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/fw9.pdf",
+"sha256": "2d420cbb4123dcf1fb82595b2359cfbb5d81f00b9df9d359fcc7af361d093f53"
+},
+{
+"id": "121.pdf",
+"topic": "tax",
+"name": "f1040sc.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f1040sc.pdf",
+"sha256": "cc44e7d1150e54d991835814c1191f60a32617730ca9e50e6f532b51293a86b4"
+},
+{
+"id": "122.pdf",
+"topic": "tax",
+"name": "f1040sa.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f1040sa.pdf",
+"sha256": "c14acf3478f4c33f27ac6e8ecd9f94b6fb25b16745b341728bd27847d2ef56bb"
+},
+{
+"id": "123.pdf",
+"topic": "tax",
+"name": "f1040sse.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f1040sse.pdf",
+"sha256": "a42f5a19c0e84a966a49b5f4ca021d3f49c4fda2e087da0b00bf2003525f8655"
+},
+{
+"id": "124.pdf",
+"topic": "tax",
+"name": "f4868.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f4868.pdf",
+"sha256": "36c7607db08ff469ed4e5df89e27ca90f29023c7cd6ca77c69343045e8f33d29"
+},
+{
+"id": "125.pdf",
+"topic": "tax",
+"name": "f2848.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f2848.pdf",
+"sha256": "14377021f95856c453d903aae6a178d8371b3a96e65c28418862394d9f8c2d8e"
+},
+{
+"id": "126.pdf",
+"topic": "tax",
+"name": "f8822.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f8822.pdf",
+"sha256": "200ec0db82a1f8ea0c37f5ffdad562926dfe26c1d537ff701755989ce4197be6"
+},
+{
+"id": "127.pdf",
+"topic": "tax",
+"name": "f1099msc.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f1099msc.pdf",
+"sha256": "38051fe1cdce8fac5183a7e7b182b1a0de590dcfec3e4f66a156eba3f98943fa"
+},
+{
+"id": "128.pdf",
+"topic": "tax",
+"name": "f941.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f941.pdf",
+"sha256": "38a3d8cf7a455101d52543c8c48e66202bc25c189ead878627e35c797c88e2ad"
+},
+{
+"id": "129.pdf",
+"topic": "tax",
+"name": "fss4.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/fss4.pdf",
+"sha256": "99ab6c63f717b1b99fa12e40f83b3658516526f2dfaf260304be0484afc4da84"
+},
+{
+"id": "130.pdf",
+"topic": "tax",
+"name": "f8863.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+"sha256": "290771de5dbbbede2de9e7cb2ba8a7d51a08aa10e89b4ed74cfdbdb631af167f"
+},
+{
+"id": "131.pdf",
+"topic": "tax",
+"name": "f2441.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f2441.pdf",
+"sha256": "c2ce8c73aba7257f08716ea4345b47c1284fda17b05d77807b5ac7582447a360"
+},
+{
+"id": "132.pdf",
+"topic": "tax",
+"name": "f8889.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/f8889.pdf",
+"sha256": "e206d84f0ce3b2a4add7a97e5de8f873b11bd0a16e34e7cd98f9c4dcc87a178d"
+},
+{
+"id": "133.pdf",
+"topic": "tax",
+"name": "p17.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p17.pdf",
+"sha256": "2d2381d62c7c77ed4b64b83ac23c28ed85b7c8304eb580c09bd9fd660be0840b"
+},
+{
+"id": "134.pdf",
+"topic": "tax",
+"name": "p501.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p501.pdf",
+"sha256": "288b62a4917f3bc3df0bade7a22c23a8ae648ba9eb5086df5b8b50e881148ff6"
+},
+{
+"id": "135.pdf",
+"topic": "tax",
+"name": "p502.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p502.pdf",
+"sha256": "11801353ab959ee04dcadc1f799b6c0b87e1879680fe6f8511af3fa113690d25"
+},
+{
+"id": "136.pdf",
+"topic": "tax",
+"name": "p503.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p503.pdf",
+"sha256": "3a00d0c1a1d6d3a88afdf418b79873f95f6d2de584c330ec67647139c09c5532"
+},
+{
+"id": "137.pdf",
+"topic": "tax",
+"name": "p525.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p525.pdf",
+"sha256": "39b0fa5e04c5d159a34583da12a91326f396f69286f4b7a6f399d34cebc2c25b"
+},
+{
+"id": "138.pdf",
+"topic": "tax",
+"name": "p590a.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p590a.pdf",
+"sha256": "ca0e42873cfd66d2d9bfd082125d381f8a0c2f3b0a441d7d65ab5ccc06a0e1c7"
+},
+{
+"id": "139.pdf",
+"topic": "tax",
+"name": "p970.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p970.pdf",
+"sha256": "167f3d6df0d9370a3980b25b7a2e7b479ab7f336cce763d1f0c1c4962b18285e"
+},
+{
+"id": "140.pdf",
+"topic": "tax",
+"name": "p463.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p463.pdf",
+"sha256": "ddc3bb15e437bd65c37da2036debdae78c1a0bf5a080b19d5301c81f5ec5ae5d"
+},
+{
+"id": "141.pdf",
+"topic": "tax",
+"name": "p587.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p587.pdf",
+"sha256": "7f68de213b25a0f826b6112191fcf89e29c121865ef59c4945f8699de0a6d2af"
+},
+{
+"id": "142.pdf",
+"topic": "tax",
+"name": "p946.pdf",
+"url": "https://www.irs.gov/pub/irs-pdf/p946.pdf",
+"sha256": "07fadfb2a6ee34767d77b9a2d3a28413c4afa2d0bd2f0488fd6a4b1b9b5904c4"
+},
+{
+"id": "143.pdf",
+"topic": "law",
+"name": "603us1r60_ml1j.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r60_ml1j.pdf",
+"sha256": "10da8e5d483c28c422ca35df2ed24ed0850a8ccca64a64ba9809f853f18617e4"
+},
+{
+"id": "144.pdf",
+"topic": "law",
+"name": "603us1r59_7ji4.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r59_7ji4.pdf",
+"sha256": "bd413bbc4bca28de167c1c232ac0bdb10eafc5049978173d7a558ff2f591829f"
+},
+{
+"id": "145.pdf",
+"topic": "law",
+"name": "603us1r58_i3kn.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r58_i3kn.pdf",
+"sha256": "d20e2b72a5037c1e2bcb7ac28543ace4e5cfa471ab8ec2949e15a5c4473462e7"
+},
+{
+"id": "146.pdf",
+"topic": "law",
+"name": "603us1r57_3lhi.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r57_3lhi.pdf",
+"sha256": "1f5ddb6130c5b80b55c31dce67061f4ca5f0c6e7c530127457871d120c4ff06b"
+},
+{
+"id": "147.pdf",
+"topic": "law",
+"name": "603us1r56_fmqe.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r56_fmqe.pdf",
+"sha256": "ce24680fd95d27b6cc3679ec063da9950fafa3923e5442a444c6caf03c029e59"
+},
+{
+"id": "148.pdf",
+"topic": "law",
+"name": "603us1r55_jjf0.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r55_jjf0.pdf",
+"sha256": "a42f91ea1be9b486795e642ed2e33a2b7e7d64de0e0b7cdc03489f379fbf0a9d"
+},
+{
+"id": "149.pdf",
+"topic": "law",
+"name": "603us1r54_i425.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r54_i425.pdf",
+"sha256": "887152efa477129b34436a4d46de82ad8f6777c8933152597f0eca6a874c1335"
+},
+{
+"id": "150.pdf",
+"topic": "law",
+"name": "603us1r53_5368.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r53_5368.pdf",
+"sha256": "56123fa18cb891d36e7a36729d9764c372800ed4c73108c34e11ac1d2913c0d1"
+},
+{
+"id": "151.pdf",
+"topic": "law",
+"name": "603us1r52_2co3.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r52_2co3.pdf",
+"sha256": "d7be5b9759ba20b1560cace7e4755e4cdceca4b8b3505f67068009ad0907cdfc"
+},
+{
+"id": "152.pdf",
+"topic": "law",
+"name": "603us1r51_gdil.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r51_gdil.pdf",
+"sha256": "db1717771b093bc673ad9e14b6de18a1c08ce18bb4f26ebab8f127b85597f822"
+},
+{
+"id": "153.pdf",
+"topic": "law",
+"name": "603us1r50_e29g.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r50_e29g.pdf",
+"sha256": "ade69ca391796d7988dc0f554c1b9de8157cdba8143d77bddf8fa4a4e9a6f023"
+},
+{
+"id": "154.pdf",
+"topic": "law",
+"name": "603us1r49_q8l1.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r49_q8l1.pdf",
+"sha256": "a5d4bf1606843acce4245bb0b987134abdc0408ec9b694dfc43fc1dd46cb1429"
+},
+{
+"id": "155.pdf",
+"topic": "law",
+"name": "603us1r48_j4ek.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/603us1r48_j4ek.pdf",
+"sha256": "b3ebd9d3cffaa69c118f4607254be967cc8687e24b3e3f28350133b0fa2451ca"
+},
+{
+"id": "156.pdf",
+"topic": "law",
+"name": "602us1r47_c07d.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r47_c07d.pdf",
+"sha256": "56e00e5bc7273ee8efb643a83948819d50d346f550cb337ce83b3741335af870"
+},
+{
+"id": "157.pdf",
+"topic": "law",
+"name": "602us1r46_gfbi.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r46_gfbi.pdf",
+"sha256": "0119b24d81743589236cbf5aa3062f55b4be3c6cbeca87d15c6f113f8711e967"
+},
+{
+"id": "158.pdf",
+"topic": "law",
+"name": "602us1r45_h31i.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r45_h31i.pdf",
+"sha256": "6f43e6db0122890d62c2cead0ed109b614eef9dc612e90619a411dd9a6186123"
+},
+{
+"id": "159.pdf",
+"topic": "law",
+"name": "602us1r44_kjfm.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r44_kjfm.pdf",
+"sha256": "01f4f7d3b37f6fa672d072ac8ee4675d5715425ee38fd9dd1c30eb522356abac"
+},
+{
+"id": "160.pdf",
+"topic": "law",
+"name": "602us1r43_p860.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r43_p860.pdf",
+"sha256": "9e1e9b21f8bcd36aa37851b9413822fde23e23195ff06b3661cb91cdca9d430f"
+},
+{
+"id": "161.pdf",
+"topic": "law",
+"name": "602us1r42_l5gm.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r42_l5gm.pdf",
+"sha256": "9016fb98b486b0441440a16b7b11759b90cc6566bac3ebbc7554720ed0a54a4d"
+},
+{
+"id": "162.pdf",
+"topic": "law",
+"name": "602us1r41_h3dj.pdf",
+"url": "https://www.supremecourt.gov/opinions/23pdf/602us1r41_h3dj.pdf",
+"sha256": "34798d5ebee5d35746e0131ec1e738f32ebec87e1b7b23887f7b6801fe2b323b"
+},
+{
+"id": "163.pdf",
+"topic": "medicine",
+"name": "0ede083e-ace7-41a0-94ff-ebeaa0e63896.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=0ede083e-ace7-41a0-94ff-ebeaa0e63896&type=pdf",
+"sha256": "045cf011c064592929163717e4fd9ea9080f02205a2e8c769277ea91f28d1c3d"
+},
+{
+"id": "164.pdf",
+"topic": "medicine",
+"name": "23bf28a0-4fa3-709a-884e-0650ddb67b65.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=23bf28a0-4fa3-709a-884e-0650ddb67b65&type=pdf",
+"sha256": "acabc1cf7d9de1d57bb4d2db0be121fc77f2a5889a00e08f6b71aed6f510be64"
+},
+{
+"id": "165.pdf",
+"topic": "medicine",
+"name": "3340d012-39b2-45d9-9e0c-e172ece054e0.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=3340d012-39b2-45d9-9e0c-e172ece054e0&type=pdf",
+"sha256": "6904d0b4f0c32b29d2ac5128c5a543fa3b68dcae31cbb26a534d0a6e9ddf4cce"
+},
+{
+"id": "166.pdf",
+"topic": "medicine",
+"name": "5a027122-4dcd-4d67-9b81-ddafb5a3a768.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=5a027122-4dcd-4d67-9b81-ddafb5a3a768&type=pdf",
+"sha256": "8e0b06b8d069f00a1a77b5c7ea8ec470739d95989cb5319fa69cb30bec65641f"
+},
+{
+"id": "167.pdf",
+"topic": "medicine",
+"name": "5bbc7cb2-1e65-4280-98f3-06a09055969d.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=5bbc7cb2-1e65-4280-98f3-06a09055969d&type=pdf",
+"sha256": "f70ee2a80841fd6e39c31d75dc3b24f4e0eb6780f66a7e6e857e0f00e3bbea3c"
+},
+{
+"id": "168.pdf",
+"topic": "medicine",
+"name": "5bd3a187-180d-40c8-8e23-76d176d6f4b9.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=5bd3a187-180d-40c8-8e23-76d176d6f4b9&type=pdf",
+"sha256": "aa4ead5fb79c2597ed06cef33351b877bb3682acd416f13678a19c695745d04c"
+},
+{
+"id": "169.pdf",
+"topic": "medicine",
+"name": "5d4977f1-d8f5-dc4b-e063-6394a90a52ed.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=5d4977f1-d8f5-dc4b-e063-6394a90a52ed&type=pdf",
+"sha256": "6a74d5ab5bfb7de9f1046962a7fb3b354b757d6e8340e740c09e1aaae219236b"
+},
+{
+"id": "170.pdf",
+"topic": "medicine",
+"name": "6093732f-e61a-fd49-e063-6394a90abfaa.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=6093732f-e61a-fd49-e063-6394a90abfaa&type=pdf",
+"sha256": "4df1541b2ee29d79c7c33694afe63aa6e6f20e00bfc1747b538e562edfc0c3a2"
+},
+{
+"id": "171.pdf",
+"topic": "medicine",
+"name": "628df1de-976d-4102-e063-6394a90a4dbc.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=628df1de-976d-4102-e063-6394a90a4dbc&type=pdf",
+"sha256": "8c2b4fab211c7693b9d125ed6a3ce948a01fc8731dfd5d1a4a4cf8759c14466e"
+},
+{
+"id": "172.pdf",
+"topic": "medicine",
+"name": "6295bfbe-5ba2-223c-e063-6394a90a7f7e.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=6295bfbe-5ba2-223c-e063-6394a90a7f7e&type=pdf",
+"sha256": "13134492497707c52dd674b015ea0537a2aaba242a6eed5bae14489bd2e66041"
+},
+{
+"id": "173.pdf",
+"topic": "medicine",
+"name": "629bc1a2-4f11-a761-e063-6294a90aeac4.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629bc1a2-4f11-a761-e063-6294a90aeac4&type=pdf",
+"sha256": "c3ce836d2edbbdb80f2018eee4262dbdc94b5274943a2d6c23faab708e1bd348"
+},
+{
+"id": "174.pdf",
+"topic": "medicine",
+"name": "629cb197-0f97-f35f-e063-6294a90ab0e7.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629cb197-0f97-f35f-e063-6294a90ab0e7&type=pdf",
+"sha256": "a54155f32712eda433066f2ec7bf9209c44408915010faa75aed8a6d68722e28"
+},
+{
+"id": "175.pdf",
+"topic": "medicine",
+"name": "629cf19f-1e9d-7585-e063-6394a90a0a85.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629cf19f-1e9d-7585-e063-6394a90a0a85&type=pdf",
+"sha256": "c4d7da81a70083578f6edf83cb124ebc87848c1476f2fde6561514789f2f65b4"
+},
+{
+"id": "176.pdf",
+"topic": "medicine",
+"name": "629d507e-0596-c425-e063-6394a90a85d3.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629d507e-0596-c425-e063-6394a90a85d3&type=pdf",
+"sha256": "4a524f66e14d962981af8c6481137177471409019a36bf5af16edd3f4003dc50"
+},
+{
+"id": "177.pdf",
+"topic": "medicine",
+"name": "629d737a-b5ed-dad1-e063-6294a90addd8.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629d737a-b5ed-dad1-e063-6294a90addd8&type=pdf",
+"sha256": "0cc881427236af16952883efdf688eb2a530dbce1e332cb5190875c052f9a8ac"
+},
+{
+"id": "178.pdf",
+"topic": "medicine",
+"name": "629daf37-da25-15a5-e063-6394a90afdef.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629daf37-da25-15a5-e063-6394a90afdef&type=pdf",
+"sha256": "d2c6770b65265ca644a701464f88a3ff55537794b79f640e304528b1d9426dc1"
+},
+{
+"id": "179.pdf",
+"topic": "medicine",
+"name": "629ded83-6e0c-83d3-e063-6294a90afb14.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=629ded83-6e0c-83d3-e063-6294a90afb14&type=pdf",
+"sha256": "8c05f5df77c0b7437bc1d8422bf4e158f25efd3685e32e0e031ef3338f9b24ac"
+},
+{
+"id": "180.pdf",
+"topic": "medicine",
+"name": "62a0012c-02b8-6e08-e063-6294a90a6d7d.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a0012c-02b8-6e08-e063-6294a90a6d7d&type=pdf",
+"sha256": "cf74e687bf2cd16533d5773b7e0432be32b0f4a3e2f620173e2bcc0ad4b2c092"
+},
+{
+"id": "181.pdf",
+"topic": "medicine",
+"name": "62a1d0bc-2a81-8e4a-e063-6294a90af902.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a1d0bc-2a81-8e4a-e063-6294a90af902&type=pdf",
+"sha256": "43bd9cfb9b4f4b7fdcb3872e76514080aeef6672f70ccb282ab283bae99eb562"
+},
+{
+"id": "182.pdf",
+"topic": "medicine",
+"name": "62a214c4-ea04-5c00-e063-6394a90ab710.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a214c4-ea04-5c00-e063-6394a90ab710&type=pdf",
+"sha256": "c0ec1d78ca9f029954cc9914a0dff52fd6fd56714624b2f89ebcb8add48322e7"
+},
+{
+"id": "183.pdf",
+"topic": "medicine",
+"name": "62a27f10-fa16-afdc-e063-6394a90aafae.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a27f10-fa16-afdc-e063-6394a90aafae&type=pdf",
+"sha256": "71c4e2fcbf69fd7a459308a394ce57323af712f5c010c63a5b354df8bacc2264"
+},
+{
+"id": "184.pdf",
+"topic": "medicine",
+"name": "62a6ba45-0bd3-0ef8-e063-6294a90a7503.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a6ba45-0bd3-0ef8-e063-6294a90a7503&type=pdf",
+"sha256": "b1fe52c3e8388e2188c1262368697a63d7113f9472909f1986f80c79299f0fe3"
+},
+{
+"id": "185.pdf",
+"topic": "medicine",
+"name": "62a6e7f0-1500-ed3e-e063-6394a90a7216.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a6e7f0-1500-ed3e-e063-6394a90a7216&type=pdf",
+"sha256": "1c21bedc94a3e569c47a37f78aea9c28e8caf71919cb085273897e1ed06c83f1"
+},
+{
+"id": "186.pdf",
+"topic": "medicine",
+"name": "62a74003-bfb2-561b-e063-6394a90a6925.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a74003-bfb2-561b-e063-6394a90a6925&type=pdf",
+"sha256": "b04e57204548b445b92d6ebce7314219fda16e26818215a5d1ac50b0ebe7929b"
+},
+{
+"id": "187.pdf",
+"topic": "medicine",
+"name": "62a75ff1-5506-7619-e063-6394a90a2a1b.pdf",
+"url": "https://dailymed.nlm.nih.gov/dailymed/getFile.cfm?setid=62a75ff1-5506-7619-e063-6394a90a2a1b&type=pdf",
+"sha256": "85bdd72b4548781b817ebb2b54c190537cb827e3f10491b18969317a88c23eeb"
+},
+{
+"id": "188.py",
+"topic": "programming",
+"name": "argparse.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/argparse.py",
+"sha256": "97e4748d9dd71994c979ddd3245bc84a209cf18e683a6c5a663886224f01d752"
+},
+{
+"id": "189.py",
+"topic": "programming",
+"name": "ast.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/ast.py",
+"sha256": "0bc493501788e16842d082da908f8348e1e5d6112bb2c04f5ece6f69738a24a9"
+},
+{
+"id": "190.py",
+"topic": "programming",
+"name": "bisect.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/bisect.py",
+"sha256": "f1cf7b85fc36b5da249813fc5ab97d9464f8cc1bc817f7146206fa2713e35999"
+},
+{
+"id": "191.py",
+"topic": "programming",
+"name": "calendar.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/calendar.py",
+"sha256": "33902e316ef7f4f7e1c686767a124a98b7ac4c7562ae921aa40d5b1a10066a00"
+},
+{
+"id": "192.py",
+"topic": "programming",
+"name": "csv.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/csv.py",
+"sha256": "46004923196e98a67f87d30da64d070027c81f144f5ac91242fbfae33507dda8"
+},
+{
+"id": "193.py",
+"topic": "programming",
+"name": "dataclasses.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/dataclasses.py",
+"sha256": "35f052e9b71a18e9189e61d3453587d2d0b210bcf7f6be36bc3b134650a92f40"
+},
+{
+"id": "194.py",
+"topic": "programming",
+"name": "difflib.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/difflib.py",
+"sha256": "0c6afc23568d55b3e9ac914f9c5361e3033e778aa5b58d3cc82835fc5c638679"
+},
+{
+"id": "195.py",
+"topic": "programming",
+"name": "fractions.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/fractions.py",
+"sha256": "8e8332fbb22d666ee48e1aae31d7e1c19a2508c0e3ceb5e9f7f043efbe529a08"
+},
+{
+"id": "196.py",
+"topic": "programming",
+"name": "heapq.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/heapq.py",
+"sha256": "6d43277e5c76fc0f073cd388fcff852d14d068f6bb6d4886c340f8b75a1229a9"
+},
+{
+"id": "197.py",
+"topic": "programming",
+"name": "inspect.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/inspect.py",
+"sha256": "2cc3b3e41032cd523110607a7d7cad966106e58d0a4dc5869b20185a097213ad"
+},
+{
+"id": "198.py",
+"topic": "programming",
+"name": "ipaddress.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/ipaddress.py",
+"sha256": "1a2597bf9d4f7cf0e2ba53a4c59921a478de5ceab8bdb41c91c3c88f83bc4632"
+},
+{
+"id": "199.py",
+"topic": "programming",
+"name": "queue.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/queue.py",
+"sha256": "f6c37fc37cd7440979f7d22d40ee818fa3b714c573610c08fa52911d541193f0"
+},
+{
+"id": "200.py",
+"topic": "programming",
+"name": "sched.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/sched.py",
+"sha256": "edfb309483d7cb05e06ad86d1fdeb819629f71402dc6710a1bec36c7afcaac50"
+},
+{
+"id": "201.py",
+"topic": "programming",
+"name": "textwrap.py",
+"url": "https://raw.githubusercontent.com/python/cpython/v3.12.0/Lib/textwrap.py",
+"sha256": "62867e40cdea6669b361f72af4d7daf0359f207c92cbeddfc7c7506397c1f31c"
+},
+{
+"id": "203.html",
+"topic": "recipes",
+"name": "Algerian White Chicken Vermicelli Soup (Chorba Beida).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AAlgerian_White_Chicken_Vermicelli_Soup_%28Chorba_Beida%29",
+"sha256": "195666869a461ad255e27f9236df07f3ecb1a751d81f5fb40eb970488adba0fc"
+},
+{
+"id": "204.html",
+"topic": "recipes",
+"name": "Ofe Aku (Igbo palmnut soup).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AOfe_Aku_%28Igbo_palmnut_soup%29",
+"sha256": "d0fe8ec9dbb1852ae61bac67ad8281693729b6ab3a7dd503b4611e99cc02a25f"
+},
+{
+"id": "205.html",
+"topic": "recipes",
+"name": "Ofe Onugbu (Bitter Leaf Soup).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AOfe_Onugbu_%28Bitter_Leaf_Soup%29",
+"sha256": "5ed2513a098c4dcd3fe0f6cc72ac89fa159e1e3cf8ea765b737f49f612785f3e"
+},
+{
+"id": "206.html",
+"topic": "recipes",
+"name": "Sweet Potato Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ASweet_Potato_Soup",
+"sha256": "ab6be28935019bf18814372f46d35e9c79dabdb8a05da92037e289d74139f255"
+},
+{
+"id": "207.html",
+"topic": "recipes",
+"name": "Taco Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATaco_Soup",
+"sha256": "7faf5557cc7340457f84a45a467d2b46e43fa6e42344ee0518179d5a37d2e958"
+},
+{
+"id": "208.html",
+"topic": "recipes",
+"name": "Tarator (Bulgarian Cucumber Soup).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATarator_%28Bulgarian_Cucumber_Soup%29",
+"sha256": "677ae90ccc8d13e821ce5b087bd1a43645201abce19edd0a762f9285eb25c64f"
+},
+{
+"id": "209.html",
+"topic": "recipes",
+"name": "Tarhana (Turkish Yogurt Soup).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATarhana_%28Turkish_Yogurt_Soup%29",
+"sha256": "f875319db93863e192927772ff7faec974674b5647586379112ad26deeb095ee"
+},
+{
+"id": "210.html",
+"topic": "recipes",
+"name": "Tom Yum Gai.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATom_Yum_Gai",
+"sha256": "84556a1b4d51c8d7dddc398498088ccd98c31340cad11fc09d83d2e42691c576"
+},
+{
+"id": "211.html",
+"topic": "recipes",
+"name": "Tomato Basil Soup with Garlic Toasts.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATomato_Basil_Soup_with_Garlic_Toasts",
+"sha256": "f3e7f48fc1fe147151362851816248a481ceefd0da93098e8eecf9202cd3f62d"
+},
+{
+"id": "212.html",
+"topic": "recipes",
+"name": "Tonkotsu Ramen.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATonkotsu_Ramen",
+"sha256": "50842d769d268c6cae5d27ba051c8cb6329071c12f4dd444ffb9f6e0fbffdbdc"
+},
+{
+"id": "213.html",
+"topic": "recipes",
+"name": "Tortilla Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATortilla_Soup",
+"sha256": "02dd3aeef21fcd07ba163112ec1bcb324db5ed426b6f371fd93157cf28d102f4"
+},
+{
+"id": "214.html",
+"topic": "recipes",
+"name": "Tuscan Bean Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATuscan_Bean_Soup",
+"sha256": "0d584906e6ab151ae23eef4cf518fa16c9a51359efd3c27b0a2f6b88c4982010"
+},
+{
+"id": "215.html",
+"topic": "recipes",
+"name": "Tuscan Soup (Meatless).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3ATuscan_Soup_%28Meatless%29",
+"sha256": "16f7cae3a3c06aaf0dd3a4831479e4e08398e0deab69ea0df7d6da528a04a20a"
+},
+{
+"id": "216.html",
+"topic": "recipes",
+"name": "Ukazi Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AUkazi_Soup",
+"sha256": "dd5eb74dddee4e8960d4cc7c6c0417c3320a68876821430913b9b59ca007c6b4"
+},
+{
+"id": "217.html",
+"topic": "recipes",
+"name": "Ukrainian Borscht.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AUkrainian_Borscht",
+"sha256": "78a288957f0a1800e7bde2a748379c52470e23ea2ae43fac169cdeb7e2d9697d"
+},
+{
+"id": "218.html",
+"topic": "recipes",
+"name": "Ukrainian Cabbage Soup (Kapusniak).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AUkrainian_Cabbage_Soup_%28Kapusniak%29",
+"sha256": "1bd98a966630816ca0b56aaeea53588735e7e7f2515ecaf52deb68208ef59eab"
+},
+{
+"id": "219.html",
+"topic": "recipes",
+"name": "Vegetable Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AVegetable_Soup",
+"sha256": "ac30245a15fa62103efd1576d6798c9ed7e9e0d1884b7073b711cdcda2b570e5"
+},
+{
+"id": "220.html",
+"topic": "recipes",
+"name": "Vegetarian Rassolnik.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AVegetarian_Rassolnik",
+"sha256": "4c93be9976a650831487d30a255b969e0af55cca024be26e9900f45dc6dc38ba"
+},
+{
+"id": "221.html",
+"topic": "recipes",
+"name": "Vietnamese Rice Noodle and Beef Soup (Bún bò Huế).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AVietnamese_Rice_Noodle_and_Beef_Soup_%28B%C3%BAn_b%C3%B2_Hu%E1%BA%BF%29",
+"sha256": "266da0ec865283a9ce746108875f7c13962cd1edb6c97c77f39424dd5e6d4bf4"
+},
+{
+"id": "222.html",
+"topic": "recipes",
+"name": "White Bean and Pumpkin Leaf Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AWhite_Bean_and_Pumpkin_Leaf_Soup",
+"sha256": "cd590c66ffb55166b3cfb9b6cdd7c5b36d8db503169c2a66ed5d451172760fe9"
+},
+{
+"id": "223.html",
+"topic": "recipes",
+"name": "White Bean Soup with Basil, Rosemary, and Garlic Croutons.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AWhite_Bean_Soup_with_Basil%2C_Rosemary%2C_and_Garlic_Croutons",
+"sha256": "081be0803df3bd3f6754b7dd59257e7eba062067aeec3cb762d0d6e0ac671c47"
+},
+{
+"id": "224.html",
+"topic": "recipes",
+"name": "Yellow Split Pea Soup.html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AYellow_Split_Pea_Soup",
+"sha256": "29395db6ac69759290232625fc79bb7f0def43edd52711c81266d9eb633126cb"
+},
+{
+"id": "225.html",
+"topic": "recipes",
+"name": "Yogurt Curry Soup (Kadhi).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AYogurt_Curry_Soup_%28Kadhi%29",
+"sha256": "eb0bd2ab6fa8d9811d5f8e8fd69e3c0c7a56a327e72de79561a297568467e41c"
+},
+{
+"id": "226.html",
+"topic": "recipes",
+"name": "Yuvarlak (Greek Meatballs).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AYuvarlak_%28Greek_Meatballs%29",
+"sha256": "58ab9b6fe5e7b930f72c8172522d8b17f88a183139982171be5d6fa2c60a93f2"
+},
+{
+"id": "227.html",
+"topic": "recipes",
+"name": "Zelenchukova Supa (Bulgarian Vegetable Soup).html",
+"url": "https://en.wikibooks.org/wiki/Cookbook%3AZelenchukova_Supa_%28Bulgarian_Vegetable_Soup%29",
+"sha256": "434fcdf5bf3a0799398fa9a5f88cc2518ce011db48da5ba53c71e152386f987c"
+},
+{
+"id": "228.html",
+"topic": "travel",
+"name": "Lisbon.html",
+"url": "https://en.wikivoyage.org/wiki/Lisbon",
+"sha256": "8429fc29a3a4edd086f288e75394c7e01a9870f45138972d5be4010190086238"
+},
+{
+"id": "229.html",
+"topic": "travel",
+"name": "Oslo.html",
+"url": "https://en.wikivoyage.org/wiki/Oslo",
+"sha256": "29ce2661d589bfce672a75945de82410f4dbdf2558c11b5dc4e79160124120a7"
+},
+{
+"id": "230.html",
+"topic": "travel",
+"name": "Kyoto.html",
+"url": "https://en.wikivoyage.org/wiki/Kyoto",
+"sha256": "4ed8d162a360f5c053fd488e5c672fe5c474f20f1f05c6ce8201e70631c63cd3"
+},
+{
+"id": "231.html",
+"topic": "travel",
+"name": "Marrakech.html",
+"url": "https://en.wikivoyage.org/wiki/Marrakech",
+"sha256": "41f38603376a8707db306ca5b4b49cca93cbeec16cab08f2b59c5710c28b563f"
+},
+{
+"id": "232.html",
+"topic": "travel",
+"name": "Cusco.html",
+"url": "https://en.wikivoyage.org/wiki/Cusco",
+"sha256": "16cb954a31110ff93dcf42ec9ef382a039707f121d3668d957709f2d0ae7e8ae"
+},
+{
+"id": "233.html",
+"topic": "travel",
+"name": "Hanoi.html",
+"url": "https://en.wikivoyage.org/wiki/Hanoi",
+"sha256": "5a7d31357bfaf906b4b43099b5e15db08e5eb51ad8c958c03452b8c7c5cc8d63"
+},
+{
+"id": "234.html",
+"topic": "travel",
+"name": "Tallinn.html",
+"url": "https://en.wikivoyage.org/wiki/Tallinn",
+"sha256": "a891c5bf2e09feda73fa9e1d56393aeddbc4545ef5a5aa7944aa5185ee78c56c"
+},
+{
+"id": "235.html",
+"topic": "travel",
+"name": "Reykjavik.html",
+"url": "https://en.wikivoyage.org/wiki/Reykjavik",
+"sha256": "737d882aac2207e1353935f3bfbb73c1cffc9e74a9ea285cae6dc3ab1986503c"
+},
+{
+"id": "236.html",
+"topic": "travel",
+"name": "Cartagena (Colombia).html",
+"url": "https://en.wikivoyage.org/wiki/Cartagena_%28Colombia%29",
+"sha256": "e31f52d343c30dbb7c219d4767d0e5f9b0790b24e61a0781e00f64bed96fbf0d"
+},
+{
+"id": "237.html",
+"topic": "travel",
+"name": "Dubrovnik.html",
+"url": "https://en.wikivoyage.org/wiki/Dubrovnik",
+"sha256": "618c8707b2d25e53cdd5a172116284257cf54fa4bd58cb4ab1eac1687aa00eeb"
+},
+{
+"id": "238.html",
+"topic": "travel",
+"name": "Jaipur.html",
+"url": "https://en.wikivoyage.org/wiki/Jaipur",
+"sha256": "9de1421166e06b8e75b2e09a70fafffc3a56df21cb7dfb55d08ab6e3ae12fae7"
+},
+{
+"id": "239.html",
+"topic": "travel",
+"name": "Porto.html",
+"url": "https://en.wikivoyage.org/wiki/Porto",
+"sha256": "e4e170d1c46c570214ec0eee9b4920d2f2ac02794d9cb41218c6681e76182411"
+},
+{
+"id": "240.html",
+"topic": "travel",
+"name": "Wellington.html",
+"url": "https://en.wikivoyage.org/wiki/Wellington",
+"sha256": "d0386f6fc4685709c7e2c96f722d1ea50a0f7ffa6bb47e3e70e4e8135d57e3c0"
+},
+{
+"id": "241.html",
+"topic": "travel",
+"name": "Seville.html",
+"url": "https://en.wikivoyage.org/wiki/Seville",
+"sha256": "db3b326e0c8e7a66aadc08c893353ff204c99af3b25e05ff779092bbdc9676ed"
+},
+{
+"id": "242.html",
+"topic": "travel",
+"name": "Krakow.html",
+"url": "https://en.wikivoyage.org/wiki/Krakow",
+"sha256": "fcbf99600a6088803ce34faeb7a66344334c87b9ef6cd108c633cb6a18e94b09"
+},
+{
+"id": "243.html",
+"topic": "travel",
+"name": "Zanzibar.html",
+"url": "https://en.wikivoyage.org/wiki/Zanzibar",
+"sha256": "53e863f0ee86e995ccb8c43a317d3777c82398238362242ef2054d865cb5afbe"
+},
+{
+"id": "244.html",
+"topic": "travel",
+"name": "Edinburgh.html",
+"url": "https://en.wikivoyage.org/wiki/Edinburgh",
+"sha256": "f23215e38cd8b66b093b11091305c08105f84bdb08f085de9b80f607463cf41f"
+},
+{
+"id": "245.html",
+"topic": "travel",
+"name": "Havana.html",
+"url": "https://en.wikivoyage.org/wiki/Havana",
+"sha256": "9854eaa6dd49b18c02e56bc7a38b1a28af09aec70cded8559935cb74e4f2eccb"
+},
+{
+"id": "246.html",
+"topic": "travel",
+"name": "Petra.html",
+"url": "https://en.wikivoyage.org/wiki/Petra",
+"sha256": "efd92041063d1ae6f27c94bb6102548c4415020dd45e3ce7d1e54b921aa7734b"
+},
+{
+"id": "247.html",
+"topic": "travel",
+"name": "Luang Prabang.html",
+"url": "https://en.wikivoyage.org/wiki/Luang_Prabang",
+"sha256": "8d1ebdf2d2efa8347819eb4201031cf24a8889e7e8b17e32744767f04f8ee776"
+},
+{
+"id": "248.jpg",
+"topic": "finance",
+"name": "scan_0100.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:100",
+"sha256": "bc8a95bed22e9c6245be04d70070c453eb5623f7740c6822749ab6e9f68a7be9"
+},
+{
+"id": "249.jpg",
+"topic": "finance",
+"name": "scan_0101.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:101",
+"sha256": "a6878f2afb095d2f7e0862ce4dc92654f0fa8a1ac8f49cdcb436037741689517"
+},
+{
+"id": "250.jpg",
+"topic": "finance",
+"name": "scan_0102.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:102",
+"sha256": "36f1e22b33b50b8144ab5e68475e5325f5323ea246b5a328ff37841be6791cb2"
+},
+{
+"id": "251.jpg",
+"topic": "finance",
+"name": "scan_0103.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:103",
+"sha256": "b7d3512fceaee90f88c9d6b82194375e26e950a29c52ce3ebf2d9af302592c12"
+},
+{
+"id": "252.jpg",
+"topic": "finance",
+"name": "scan_0104.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:104",
+"sha256": "86f0d458fdd6a84e8be20314ae48e58496ab3da058dd8cb27d8fd6ec9bba0ed6"
+},
+{
+"id": "253.jpg",
+"topic": "finance",
+"name": "scan_0105.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:105",
+"sha256": "f19818d0f936b94a828a007b04d6f2128ad4b35f89652dad9057e7a219721a6e"
+},
+{
+"id": "254.jpg",
+"topic": "finance",
+"name": "scan_0106.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:106",
+"sha256": "5d684b90733515c985dfff06f10f6ca510a5df5e85d3901cc7e8215b17f41c67"
+},
+{
+"id": "255.jpg",
+"topic": "finance",
+"name": "scan_0107.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:107",
+"sha256": "982a5d3aed6c3f8a2efc6c6a5aa177c378ed32efb4125cb04e904be686389098"
+},
+{
+"id": "256.jpg",
+"topic": "finance",
+"name": "scan_0108.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:108",
+"sha256": "0619b80e927974f50c9ee60cd08477ec936d593708398d405698678340986aeb"
+},
+{
+"id": "257.jpg",
+"topic": "finance",
+"name": "scan_0109.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:109",
+"sha256": "25a66199573b3d41df6c951631aee41b7f0a849c607470e29deab0e9d0d76986"
+},
+{
+"id": "258.jpg",
+"topic": "invoices",
+"name": "scan_0110.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:110",
+"sha256": "b91645be09f379a160dc3ed039a69e954cce5c47825c835b3c095d28e8390fc3"
+},
+{
+"id": "259.jpg",
+"topic": "invoices",
+"name": "scan_0111.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:111",
+"sha256": "cc7b333e9f0711b995857e323f02102d64a64452d75c83ff1861224e7e8eea1d"
+},
+{
+"id": "260.jpg",
+"topic": "invoices",
+"name": "scan_0112.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:112",
+"sha256": "085ca545852cd15c5bf738818393dfed0ae90526cb3c7b2f2563b7401356e62a"
+},
+{
+"id": "261.jpg",
+"topic": "invoices",
+"name": "scan_0113.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:113",
+"sha256": "57963792ca06e9f0598694440332354bc1f23d3e0eab0d2aa0f128fce510e50d"
+},
+{
+"id": "262.jpg",
+"topic": "invoices",
+"name": "scan_0114.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:114",
+"sha256": "496e1454c750db6b727d3699cea80f3457d7d6ee565f15382bb2c7bc60354bf9"
+},
+{
+"id": "263.jpg",
+"topic": "invoices",
+"name": "scan_0115.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:115",
+"sha256": "c7add2cb46d7a6e604bd67e27887774b34ed38a9f759b274af85d335781fd2c8"
+},
+{
+"id": "264.jpg",
+"topic": "invoices",
+"name": "scan_0116.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:116",
+"sha256": "b3c2e9cf54990ea4c20612f12c01df2a92214dcfe5ba29f81d0c18ff2c38eca1"
+},
+{
+"id": "265.jpg",
+"topic": "invoices",
+"name": "scan_0117.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:117",
+"sha256": "a15130471317a52a76000121b660b271b035a6cdc0d68d17ed718f94e90777eb"
+},
+{
+"id": "266.jpg",
+"topic": "invoices",
+"name": "scan_0118.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:118",
+"sha256": "0797ddd02fcd36c8085408cee6daec73cfcbd13c4abd30d51473885cbf0cc6c6"
+},
+{
+"id": "267.jpg",
+"topic": "invoices",
+"name": "scan_0119.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:119",
+"sha256": "aa8c8fca7c0b92d80051127b7d0167d4f321765674bb5755d5126ee24ded937c"
+},
+{
+"id": "268.jpg",
+"topic": "resumes",
+"name": "scan_0140.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:140",
+"sha256": "4756edaa6861c5ddf2559961bab5b08521c225448ec9d41f91a4ecd1c710ff7b"
+},
+{
+"id": "269.jpg",
+"topic": "resumes",
+"name": "scan_0141.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:141",
+"sha256": "abc4fdd4a8a5c3d3f98642a0c83708a4e937ccab94b59bd507f39ea646049fcc"
+},
+{
+"id": "270.jpg",
+"topic": "resumes",
+"name": "scan_0142.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:142",
+"sha256": "4e9c729b905379887de1d18600adafde0b5f655137853e1bfc9703b88594c646"
+},
+{
+"id": "271.jpg",
+"topic": "resumes",
+"name": "scan_0143.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:143",
+"sha256": "3d3f47ad81b1cf5710e15d8af95697a6a4ca653c7552e028ccc00e7f5590962d"
+},
+{
+"id": "272.jpg",
+"topic": "resumes",
+"name": "scan_0144.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:144",
+"sha256": "8fd4a7f15cfd517388984ad23a4cb85c4854f20bdfb3d73a4c13a26f11de2ef0"
+},
+{
+"id": "273.jpg",
+"topic": "resumes",
+"name": "scan_0145.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:145",
+"sha256": "e40a09ca43847fcbe05d00d17bfbd19ed8a962408a6a5122ed12bef067ac8c94"
+},
+{
+"id": "274.jpg",
+"topic": "resumes",
+"name": "scan_0146.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:146",
+"sha256": "d984b2168d7fbe8af1db3b8962f975a20028240517f35abd037cf06636161e52"
+},
+{
+"id": "275.jpg",
+"topic": "resumes",
+"name": "scan_0147.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:147",
+"sha256": "60c8117f81acbb40846982cb40207114c8569e98410493dd13c966a9e43586f2"
+},
+{
+"id": "276.jpg",
+"topic": "resumes",
+"name": "scan_0148.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:148",
+"sha256": "8cc60d6985c4270b9c6e34650f9fd35b183f57eb1c71ab220527acd1396ca2a4"
+},
+{
+"id": "277.jpg",
+"topic": "resumes",
+"name": "scan_0149.jpg",
+"url": "hf:nielsr/rvl_cdip_10_examples_per_class:149",
+"sha256": "44cf700f709708982010e5935b8eb6388d6667dc55b9a97db1f458e950681d41"
+}
+]

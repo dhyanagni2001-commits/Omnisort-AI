@@ -24,7 +24,7 @@ button.default { background: var(--accent); border-color: transparent; color: #f
 button:disabled { opacity: .45; }
 button.quiet { background: none; border: 0; box-shadow: none; padding: 0 2px; min-height: 0; color: var(--second); }
 button.quiet:hover { color: var(--text); }
-input[type="text"], input[type="search"] { font: inherit; color: inherit; background: var(--pane); border: .5px solid var(--edge); border-radius: 5px; padding: 3px 7px; min-width: 0; user-select: text; }
+input[type="text"], input[type="search"], input[type="date"] { font: inherit; color: inherit; background: var(--pane); border: .5px solid var(--edge); border-radius: 5px; padding: 3px 7px; min-width: 0; user-select: text; }
 input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; }
 
@@ -43,7 +43,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .toolbar { flex: none; height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px 0 18px; -webkit-app-region: drag; border-bottom: .5px solid var(--rule); }
 .toolbar h1 { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tools { display: flex; gap: 8px; -webkit-app-region: no-drag; }
-#tools input { width: 210px; }
+#tools input { width: 240px; }
 main { flex: 1; overflow-y: auto; }
 main:focus-visible { outline: none; }
 .statusbar { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 11px; color: var(--second); border-top: .5px solid var(--rule); background: var(--bar); }
@@ -63,14 +63,15 @@ main:focus-visible { outline: none; }
 .files .name small { display: block; font-size: 11px; color: var(--second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files .where { width: 172px; }
 .files .time { width: 84px; white-space: nowrap; text-align: right; color: var(--second); font-size: 11px; font-variant-numeric: tabular-nums; }
-.files .do { width: 118px; text-align: right; }
+.files .do { width: 152px; text-align: right; }
 .files .do.wide { width: 150px; }
 .files .off { opacity: .5; }
 .where input { width: 100%; }
+.name input { width: calc(100% + 7px); margin-left: -7px; }
 /* A folder reads as text until it is pointed at or focused. */
-.where input.plain { background: none; border-color: transparent; text-overflow: ellipsis; }
-.where input.plain:hover { border-color: var(--edge); }
-.where input.plain:focus { background: var(--pane); border-color: var(--edge); }
+.where input.plain, .name input.plain { background: none; border-color: transparent; text-overflow: ellipsis; }
+.where input.plain:hover, .name input.plain:hover { border-color: var(--edge); }
+.where input.plain:focus, .name input.plain:focus { background: var(--pane); border-color: var(--edge); }
 .where input::-webkit-calendar-picker-indicator { opacity: 0; }
 .where input:hover::-webkit-calendar-picker-indicator { opacity: .6; }
 .do button.quiet { margin-left: 10px; opacity: 0; }
@@ -82,6 +83,26 @@ tr:hover .do button.quiet, .do:focus-within button.quiet { opacity: 1; }
 .nothing { padding: 90px 40px; text-align: center; color: var(--second); }
 .warn { color: var(--warn); }
 
+.files .when { width: 250px; white-space: nowrap; }
+.when select { margin-right: 6px; }
+.note.inset { padding: 8px 18px 20px; margin: 0; }
+
+/* The answer to a question */
+.answer { padding: 16px 18px; border-bottom: .5px solid var(--rule); background: var(--bar); user-select: text; }
+.answer .big { font-size: 15px; line-height: 1.4; max-width: 62ch; }
+.answer .second { color: var(--second); margin-top: 5px; max-width: 75ch; }
+.answer .from { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.answer .from img { width: 18px; height: 18px; }
+.answer .second:first-child { margin-top: 0; }
+
+dialog { width: 460px; color: var(--text); background: var(--pane); border: .5px solid var(--edge); border-radius: 12px; padding: 22px 24px 18px; box-shadow: 0 12px 40px rgb(0 0 0 / 35%); }
+dialog::backdrop { background: rgb(0 0 0 / 25%); }
+dialog h1 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+dialog p { line-height: 1.45; margin-top: 8px; }
+dialog code { display: block; font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: text; background: var(--box); border: .5px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin-top: 12px; }
+dialog label { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+dialog .buttons { margin-top: 12px; }
+
 /* Settings */
 .settings { max-width: 600px; margin: 0 auto; padding: 18px 24px 40px; }
 .settings h2, .sheet h2 { font-size: 13px; font-weight: 600; margin: 20px 0 6px; }
@@ -91,6 +112,7 @@ tr:hover .do button.quiet, .do:focus-within button.quiet { opacity: 1; }
 .box .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .box img { width: 18px; height: 18px; }
 .box input[type="text"] { flex: 1; }
+.box + .box { margin-top: 10px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; }
 .two > * { border-top: 0 !important; min-height: 28px; }
 .note { font-size: 11px; color: var(--second); margin: 6px 2px 0; }

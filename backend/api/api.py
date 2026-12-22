@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from backend.ai.engine import EngineError, ModelUnavailable
 from backend.database import db
 from backend.embeddings.embedding import embed_text, similarities
 from backend.events import events
@@ -39,6 +40,7 @@ def _allowed(headers):
 class PreviewChoice(BaseModel):
     path: str
     folder: str | None = None
+    name: str | None = Field(default=None, max_length=255)
 
 
 class PreviewApply(BaseModel):
@@ -58,6 +60,23 @@ class FolderOnly(BaseModel):
     folder: str
 
 
+class NameOnly(BaseModel):
+    name: str = Field(max_length=255)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=2, max_length=400)
+
+
+class Reminder(BaseModel):
+    kind: str
+    date: str = Field(max_length=10)
+
+
+class Secret(BaseModel):
+    value: str = Field(max_length=200)
+
+
 class UndoRequest(BaseModel):
     file_ids: list[int] = []
     batch_id: str | None = None
@@ -69,6 +88,9 @@ class SettingsUpdate(BaseModel):
     output_folder: str | None = None
     instructions: list[Annotated[str, Field(max_length=300)]] | None = Field(default=None, max_length=30)
     sensitive_route_types: list[str] | None = None
+    rename_unclear: bool | None = None
+    reminders: bool | None = None
+    answer_questions: bool | None = None
     model: str | None = None
 
 
@@ -132,6 +154,19 @@ def create_app(watcher):
         return [{**found[rows[i]["id"]], "score": round(float(scores[i]), 4)}
                 for i in order if rows[i]["id"] in found]
 
+    @app.post("/api/ask")
+    def ask(body: Question):
+        """Answer from the text of sorted files. Sensitive files are never used."""
+        if not watcher.config["answer_questions"]:
+            raise ValueError("Answering questions is turned off in Settings")
+        try:
+            result = watcher.answerer.ask(body.question)
+        except ModelUnavailable:
+            raise ValueError("Download the AI model first") from None
+        except EngineError:
+            raise ValueError("The AI did not answer. Try again.") from None
+        return {**result, "file": db.get_files_by_ids([result["file_id"]]).get(result["file_id"])}
+
     # ── settings and model ───────────────────────────────────────────────────
 
     @app.get("/api/settings")
@@ -177,6 +212,7 @@ def create_app(watcher):
     def describe(row):
         a = row["analysis"]
         return {"path": row["path"], "filename": a["filename"], "folder": row["folder"],
+                "new_name": a.get("new_name"),
                 "reason": row["reason"], "state": a["state"], "file_size": a.get("file_size"),
                 "is_sensitive": a.get("is_sensitive", False), "is_duplicate": a.get("is_duplicate", False)}
 
@@ -224,6 +260,68 @@ def create_app(watcher):
             raise HTTPException(404, "File not found")
         watcher.change_folder(file_id, body.folder)
         return {"ok": True}
+
+    @app.post("/api/files/{file_id}/name")
+    def rename(file_id: int, body: NameOnly):
+        if not db.get_file(file_id):
+            raise HTTPException(404, "File not found")
+        watcher.rename(file_id, body.name)
+        return {"ok": True}
+
+    @app.post("/api/files/{file_id}/open")
+    def open_path(file_id: int):
+        return {"path": watcher.open_path(file_id)}
+
+    # ── dates ────────────────────────────────────────────────────────────────
+
+    @app.get("/api/reminders")
+    def reminders():
+        return db.get_reminders()
+
+    @app.post("/api/reminders/check")
+    def check_reminders():
+        return watcher.due_notices()
+
+    @app.post("/api/files/{file_id}/reminder")
+    def set_reminder(file_id: int, body: Reminder):
+        watcher.set_reminder(file_id, body.kind, body.date)
+        return {"ok": True}
+
+    @app.post("/api/files/{file_id}/reminder/remove")
+    def remove_reminder(file_id: int):
+        db.delete_reminder(file_id)
+        return {"ok": True}
+
+    # ── encryption ───────────────────────────────────────────────────────────
+
+    @app.post("/api/vault/begin")
+    def vault_begin():
+        return {"recovery_key": watcher.vault.begin_setup()}
+
+    @app.post("/api/vault/finish")
+    def vault_finish(body: Secret):
+        watcher.finish_encryption_setup(body.value)
+        return watcher.vault.status()
+
+    @app.post("/api/vault/unlock")
+    def vault_unlock():
+        watcher.vault.unlock()
+        return watcher.vault.status()
+
+    @app.post("/api/vault/lock")
+    def vault_lock():
+        watcher.vault.lock()
+        return watcher.vault.status()
+
+    @app.post("/api/vault/recover")
+    def vault_recover(body: Secret):
+        watcher.vault.recover(body.value)
+        return watcher.vault.status()
+
+    @app.post("/api/vault/off")
+    def vault_off():
+        watcher.turn_off_encryption()
+        return watcher.vault.status()
 
     @app.get("/api/batches")
     def batches():

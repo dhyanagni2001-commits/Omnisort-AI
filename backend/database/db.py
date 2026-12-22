@@ -17,7 +17,7 @@ DB_PATH = None
 # Everything except the embedding, which is large and only needed for search.
 FILE_COLUMNS = (
     "id, filename, original_path, destination_path, extension, category, file_size, file_hash, "
-    "is_duplicate, is_sensitive, sensitive_types, reason, status, processed_at"
+    "is_duplicate, is_sensitive, sensitive_types, reason, status, processed_at, encrypted"
 )
 
 
@@ -118,9 +118,32 @@ def init_db():
                 path  TEXT PRIMARY KEY,
                 inode INTEGER NOT NULL
             );
+            -- Text used to answer questions, by content, so it survives moves and renames.
+            CREATE TABLE IF NOT EXISTS passages (
+                id        INTEGER PRIMARY KEY,
+                file_hash TEXT NOT NULL,
+                position  INTEGER NOT NULL,
+                text      TEXT NOT NULL,
+                embedding BLOB
+            );
+            CREATE VIRTUAL TABLE IF NOT EXISTS passage_words
+                USING fts5(text, content='passages', content_rowid='id', tokenize='porter unicode61');
+            CREATE TRIGGER IF NOT EXISTS passage_added AFTER INSERT ON passages BEGIN
+                INSERT INTO passage_words(rowid, text) VALUES (new.id, new.text);
+            END;
+            CREATE TRIGGER IF NOT EXISTS passage_removed AFTER DELETE ON passages BEGIN
+                INSERT INTO passage_words(passage_words, rowid, text) VALUES ('delete', old.id, old.text);
+            END;
+            CREATE TABLE IF NOT EXISTS reminders (
+                file_id  INTEGER PRIMARY KEY,
+                kind     TEXT NOT NULL,
+                date     TEXT NOT NULL,
+                notified INTEGER
+            );
         """)
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(files)")}
-        for name, kind in (("embedding", "BLOB"), ("reason", "TEXT"), ("status", "TEXT DEFAULT 'sorted'")):
+        for name, kind in (("embedding", "BLOB"), ("reason", "TEXT"), ("status", "TEXT DEFAULT 'sorted'"),
+                           ("encrypted", "INTEGER DEFAULT 0")):
             if name not in columns:
                 conn.execute(f"ALTER TABLE files ADD COLUMN {name} {kind}")
         conn.executescript("""
@@ -128,6 +151,7 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_files_time ON files(processed_at);
             CREATE INDEX IF NOT EXISTS idx_moves_file ON moves(file_id);
             CREATE INDEX IF NOT EXISTS idx_pending_hash ON pending(file_hash);
+            CREATE INDEX IF NOT EXISTS idx_passages_hash ON passages(file_hash);
         """)
         _convert_json_embeddings(conn)
 
@@ -149,10 +173,10 @@ def insert_file(record, conn=None):
     def run(c):
         return c.execute("""
             INSERT INTO files (filename, original_path, destination_path, extension, category,
-                file_size, file_hash, is_duplicate, is_sensitive, sensitive_types, embedding, reason)
+                file_size, file_hash, is_duplicate, is_sensitive, sensitive_types, embedding, reason, encrypted)
             VALUES (:filename, :original_path, :destination_path, :extension, :category,
-                :file_size, :file_hash, :is_duplicate, :is_sensitive, :sensitive_types, :embedding, :reason)
-        """, {"embedding": None, "reason": None, **record}).lastrowid
+                :file_size, :file_hash, :is_duplicate, :is_sensitive, :sensitive_types, :embedding, :reason, :encrypted)
+        """, {"embedding": None, "reason": None, "encrypted": 0, **record}).lastrowid
     if conn is not None:
         return run(conn)
     with connect() as c:
@@ -237,23 +261,48 @@ def begin_move(batch_id, kind, src, dest, file_id=None, record=None):
 
 def finish_sort(move_id, record):
     """Record a sorted file and close its journal entry in one transaction."""
+    if record.get("is_sensitive"):  # Nothing from the content of a sensitive file is kept.
+        record = {**record, "embedding": None}
     with connect() as conn:
+        if record.get("is_sensitive"):
+            conn.execute("DELETE FROM passages WHERE file_hash=?", (record["file_hash"],))
         file_id = insert_file(record, conn)
         conn.execute("UPDATE moves SET status='done', file_id=?, record=NULL WHERE id=?", (file_id, move_id))
         conn.execute("DELETE FROM pending WHERE path=?", (record["original_path"],))
+        if record.get("reminder"):
+            conn.execute("INSERT OR REPLACE INTO reminders (file_id, kind, date) VALUES (?,?,?)",
+                         (file_id, *record["reminder"]))
     return file_id
 
 
-def finish_refile(move_id, file_id, dest, folder, is_sensitive):
+def finish_refile(move_id, file_id, dest, folder, is_sensitive, encrypted=False):
     with connect() as conn:
         conn.execute("""UPDATE files SET destination_path=?, category=?, is_sensitive=?, is_duplicate=0,
-                        status='sorted' WHERE id=?""", (dest, folder, int(is_sensitive), file_id))
+                        status='sorted', encrypted=? WHERE id=?""",
+                     (dest, folder, int(is_sensitive), int(encrypted), file_id))
+        if is_sensitive:    # Nothing from the content of a sensitive file is kept.
+            conn.execute("DELETE FROM passages WHERE file_hash=(SELECT file_hash FROM files WHERE id=?)", (file_id,))
+            conn.execute("UPDATE files SET embedding=NULL WHERE id=?", (file_id,))
+        conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
+
+
+def finish_protect(move_id, file_id, dest, encrypted):
+    """The file was encrypted or decrypted without leaving its folder."""
+    with connect() as conn:
+        conn.execute("UPDATE files SET destination_path=?, encrypted=? WHERE id=?", (dest, int(encrypted), file_id))
+        conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
+
+
+def finish_rename(move_id, file_id, dest, filename):
+    with connect() as conn:
+        conn.execute("UPDATE files SET destination_path=?, filename=? WHERE id=?", (dest, filename, file_id))
         conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
 
 
 def finish_undo(move_id, file_id, dest):
     with connect() as conn:
-        conn.execute("UPDATE files SET status='undone', destination_path=? WHERE id=?", (dest, file_id))
+        conn.execute("UPDATE files SET status='undone', encrypted=0, destination_path=?, filename=? WHERE id=?",
+                     (dest, os.path.basename(dest), file_id))
         conn.execute("UPDATE moves SET status='done' WHERE id=?", (move_id,))
 
 
@@ -285,6 +334,100 @@ def batch_file_ids(batch_id):
             WHERE m.batch_id=? AND m.kind='sort' AND m.status='done' AND f.status='sorted'
             ORDER BY m.id DESC""", (batch_id,)).fetchall()
     return [r["id"] for r in rows]
+
+
+def get_protectable(encrypted):
+    """Ids of files in Sensitive that are, or are not, encrypted."""
+    with connect() as conn:
+        return [r["id"] for r in conn.execute(
+            "SELECT id FROM files WHERE COALESCE(status,'sorted')='sorted' AND COALESCE(encrypted,0)=? "
+            "AND (? OR category='Sensitive')", (int(encrypted), int(encrypted)))]
+
+
+# ── passages ─────────────────────────────────────────────────────────────────
+
+# Only files that are still sorted, readable and not a second copy can give answers.
+_ANSWERING = """JOIN files f ON f.id = (SELECT MIN(id) FROM files WHERE file_hash = p.file_hash
+                AND COALESCE(status,'sorted')='sorted' AND is_sensitive=0 AND is_duplicate=0)"""
+
+
+def has_passages(file_hash):
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM passages WHERE file_hash=? LIMIT 1", (file_hash,)).fetchone() is not None
+
+
+def put_passages(file_hash, pieces):
+    with connect() as conn:
+        conn.execute("DELETE FROM passages WHERE file_hash=?", (file_hash,))
+        conn.executemany("INSERT INTO passages (file_hash, position, text, embedding) VALUES (?,?,?,?)",
+                         [(file_hash, *p) for p in pieces])
+
+
+def get_passage_matrix():
+    with connect() as conn:
+        rows = conn.execute(f"SELECT p.id, p.embedding FROM passages p {_ANSWERING} "
+                            "WHERE p.embedding IS NOT NULL").fetchall()
+    if not rows:
+        return [], np.zeros((0, 0), dtype=np.float32)
+    matrix = np.frombuffer(b"".join(r["embedding"] for r in rows), dtype=np.float32).reshape(len(rows), -1)
+    return [r["id"] for r in rows], matrix
+
+
+def search_passages(words, limit):
+    """Passage ids that share words with the question, best first."""
+    if not words:
+        return []
+    query = " OR ".join('"' + w.replace('"', "") + '"' for w in words[:20])
+    with connect() as conn:
+        return [r["id"] for r in conn.execute(
+            f"SELECT p.id FROM passage_words w JOIN passages p ON p.id=w.rowid {_ANSWERING} "
+            "WHERE passage_words MATCH ? ORDER BY bm25(passage_words) LIMIT ?", (query, limit))]
+
+
+def get_passages(ids):
+    """Passages with their files, in the order of `ids`."""
+    marks = ",".join("?" * len(ids))
+    with connect() as conn:
+        rows = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT p.id, p.text, f.id file_id, f.filename, f.category FROM passages p {_ANSWERING} "
+            f"WHERE p.id IN ({marks})", list(ids))}
+    return [rows[i] for i in ids if i in rows]
+
+
+def clean_passages(keep_any=True):
+    """Drop text of files that were never sorted or are gone from the list; all of it if not keep_any."""
+    with connect() as conn:
+        conn.execute("DELETE FROM passages WHERE ? = 0 OR file_hash NOT IN ("
+                     "SELECT file_hash FROM files WHERE file_hash IS NOT NULL AND is_sensitive=0 "
+                     "AND COALESCE(status,'sorted')='sorted' "
+                     "UNION SELECT file_hash FROM pending WHERE file_hash IS NOT NULL)", (int(keep_any),))
+
+
+# ── reminders ────────────────────────────────────────────────────────────────
+
+def get_reminders():
+    """Dates of files that are still sorted, soonest first."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("""
+            SELECT r.file_id id, r.kind, r.date, r.notified, f.filename, f.category, f.is_sensitive,
+                   f.destination_path, f.encrypted
+            FROM reminders r JOIN files f ON f.id=r.file_id
+            WHERE COALESCE(f.status,'sorted')='sorted' ORDER BY r.date, f.filename""")]
+
+
+def set_reminder(file_id, kind, day):
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO reminders (file_id, kind, date) VALUES (?,?,?)", (file_id, kind, day))
+
+
+def mark_notified(file_id, days):
+    with connect() as conn:
+        conn.execute("UPDATE reminders SET notified=? WHERE file_id=?", (days, file_id))
+
+
+def delete_reminder(file_id):
+    with connect() as conn:
+        conn.execute("DELETE FROM reminders WHERE file_id=?", (file_id,))
 
 
 # ── folders and corrections ──────────────────────────────────────────────────

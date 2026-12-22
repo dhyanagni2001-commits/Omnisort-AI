@@ -1,18 +1,20 @@
 // Desktop shell: window, menu bar item, and a narrow bridge between the page and the backend.
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeImage, powerMonitor, session, shell } = require("electron");
+const fs = require("fs");
 const path = require("path");
 const { Backend } = require("./backend");
 
 // Routes the page may call. Anything else is refused.
 const ROUTES = [
-  /^GET \/api\/(status|stats|files|folders|settings|preview|review|batches|metrics)$/,
+  /^GET \/api\/(status|stats|files|folders|settings|preview|review|batches|metrics|reminders)$/,
   /^GET \/api\/(files|search)\?[\w=&%.~*'()+-]+$/,
   /^PUT \/api\/settings$/,
-  /^POST \/api\/(pause|resume|undo|model\/download|model\/cancel)$/,
+  /^POST \/api\/(pause|resume|undo|ask|model\/download|model\/cancel)$/,
   /^POST \/api\/preview\/(start|stop|apply)$/,
   /^POST \/api\/review\/(resolve|dismiss|retry)$/,
-  /^POST \/api\/files\/\d+\/folder$/,
+  /^POST \/api\/files\/\d+\/(folder|name|reminder|reminder\/remove)$/,
+  /^POST \/api\/vault\/(begin|finish|unlock|lock|recover|off)$/,
 ];
 
 let window = null;
@@ -91,6 +93,24 @@ async function refreshTray() {
   ]));
 }
 
+// Tell the user about dates that have come close. The backend reports each one once per stage.
+async function checkDates() {
+  if (backend.state !== "ready") return;
+  try {
+    const due = await backend.request("POST", "/api/reminders/check");
+    if (!due.length) return;
+    const when = ({ days }) => (days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`);
+    const verb = { expires: "expires", renews: "renews", "payment due": "must be paid" };
+    const line = (d) => `${d.name} ${verb[d.kind]} ${when(d)}`;
+    const notice = new Notification({
+      title: due.length === 1 ? "A date is coming up" : `${due.length} dates are coming up`,
+      body: due.slice(0, 3).map(line).join("\n"),
+    });
+    notice.on("click", () => { showWindow(); send("show", "dates"); });
+    notice.show();
+  } catch { /* Checked again within the hour. */ }
+}
+
 function scheduleTrayRefresh() {
   if (!trayRefresh) trayRefresh = setTimeout(() => { trayRefresh = null; refreshTray(); }, 500);
 }
@@ -131,6 +151,26 @@ if (!app.requestSingleInstanceLock()) {
       const file = files.find((f) => f.id === id);
       if (file) shell.showItemInFolder(file.destination_path);
     });
+    // Opens a file by id in its usual app. Encrypted files open as a temporary read-only copy.
+    ipcMain.handle("open-file", async (event, id) => {
+      try {
+        const { path: target } = await backend.request("POST", `/api/files/${Number(id)}/open`);
+        const problem = await shell.openPath(target);
+        return { error: problem || undefined };
+      } catch (error) {
+        return { error: error.message };
+      }
+    });
+    ipcMain.handle("copy", (event, text) => clipboard.writeText(String(text)));
+    ipcMain.handle("save-recovery-key", async (event, key) => {
+      const { canceled, filePath } = await dialog.showSaveDialog(window, {
+        defaultPath: path.join(app.getPath("documents"), "OmniSort Recovery Key.txt"),
+      });
+      if (canceled) return false;
+      fs.writeFileSync(filePath, `# OmniSort recovery key. Anyone with this key can read your encrypted files.\n`
+        + `# It also works without OmniSort: age -d -i "OmniSort Recovery Key.txt" file.age > file\n${key}\n`, { mode: 0o600 });
+      return true;
+    });
     // Finder's own icons. The page can only ask for an icon, not read the file.
     ipcMain.handle("icon", async (event, target) => {
       try {
@@ -144,7 +184,15 @@ if (!app.requestSingleInstanceLock()) {
       return app.getLoginItemSettings().openAtLogin;
     });
 
-    backend.on("state", (state) => { send("backend-state", state); scheduleTrayRefresh(); });
+    backend.on("state", (state) => {
+      send("backend-state", state);
+      scheduleTrayRefresh();
+      if (state.state === "ready") checkDates();
+    });
+    setInterval(checkDates, 3600000);
+    const lock = () => backend.request("POST", "/api/vault/lock").catch(() => {});
+    powerMonitor.on("lock-screen", lock);
+    powerMonitor.on("suspend", lock);
     backend.on("event", (event) => { send("event", event); scheduleTrayRefresh(); });
     backend.start();
     refreshTray();
