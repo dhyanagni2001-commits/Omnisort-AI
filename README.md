@@ -2,7 +2,7 @@
 
 OmniSort is a Mac app that sorts your files into topic folders. Lecture slides on machine learning go to `Machine Learning`, an insurance PDF goes to `Insurance`, and a resume goes to `Resumes`. An AI model on your own Mac reads each file and chooses the folder. There is no account, API key or cloud service.
 
-![OmniSort listing recently sorted files, with the topic folders in the sidebar](docs/screenshot.png)
+![OmniSort answering "When does my car insurance end?" with a quotation from the policy and a link to the file](docs/screenshot.png)
 
 ## Install
 
@@ -27,6 +27,9 @@ After that, new files are sorted as they arrive. Closing the window keeps OmniSo
 - **Can encrypt the Sensitive folder.** Turn it on in Settings, and those files open only after Touch ID or your Mac password. See [Encryption](#encryption).
 - **Answers questions.** Type "When does my car insurance end?" in the search field. The answer comes with a quotation and a link to the file, and is shown only if the quotation really is in the file.
 - **Reminds you of dates.** Expiry, renewal and payment dates are listed under **Dates**, and you get a notification as they come close.
+
+  ![The Dates view listing a bill, a gym renewal, a lease, an insurance policy, a vaccination and a passport with their dates](docs/dates.png)
+
 - **Searches by meaning.** Sensitive files are left out of search and answers.
 - **Undoes** any move. It never overwrites or deletes your files.
 
@@ -136,6 +139,8 @@ flowchart LR
         BE -->|Moves files| SF[(Topic folders)]
         BE <--> DB[(History and settings<br>SQLite, JSON)]
         BE <-->|Text excerpt in,<br>folder name out| AI[AI engine<br>Ollama, Qwen 3.5]
+        BE <-->|Unlock with<br>Touch ID| KH[Key helper<br>Secure Enclave]
+        BE -->|Encrypts, if turned on| SF
     end
     REG[registry.ollama.ai] -.->|Model download, once| AI
 ```
@@ -155,7 +160,7 @@ flowchart TD
     T -->|Yes| M[Folder for that type]
     T -->|No| E[Read text, with OCR if needed]
     E --> F{Card, ID, PIN<br>or key found?}
-    F -->|Yes| G[Sensitive]
+    F -->|Yes| G[Sensitive,<br>encrypted if turned on]
     F -->|No| P{Screenshot, or photo<br>with little text?}
     P -->|Yes| Q[Screenshots or Photos]
     P -->|No| H{Nearly identical to<br>several sorted files?}
